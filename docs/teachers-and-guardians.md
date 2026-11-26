@@ -28,7 +28,7 @@ Soft-deactivation sets employment to `inactive` and disables the linked login wh
 
 ## Guardian records
 
-`POST /api/demo/v1/parents/` creates a guardian. Relationship lives on each child link (`mother`, `father`, `guardian`, `uncle`, `aunt`, `other`), with an optional note only when relationship is `other`. Flags: `is_primary` (at most one per student; the first link becomes primary when none exists) and `is_financial_responsible` (more than one allowed). SMS consent defaults to opted in.
+`POST /api/demo/v1/parents/` creates a guardian. Relationship lives on each child link (`mother`, `father`, `guardian`, `uncle`, `aunt`, `other`), with an optional note only when relationship is `other`. Flags: `is_primary` (at most one per student; the first link becomes primary when none exists) and `is_financial_responsible` (more than one allowed). New guardians default to `sms_consent=false` and `email_consent=true`. Existing guardians keep their stored SMS consent values. The Parents inspector exposes both consent toggles; absence alerts for Daily Attendance honor them per channel.
 
 `family_balance_lrd` is `null` until fee invoices exist. The Children tab still shows the Family balance line as `—` for principal, registrar, and bursar.
 

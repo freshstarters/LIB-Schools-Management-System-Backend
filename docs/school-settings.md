@@ -14,7 +14,7 @@ A Bursar request that includes any Principal-only field is rejected and saves no
 
 ## Profile and calendar
 
-`GET` and `PATCH /api/demo/v1/settings/` return the school name, MoE registration code, exchange rate, pass threshold, honor-roll threshold, marking-period weight, semester-exam weight, the current academic year, and the active marking period.
+`GET` and `PATCH /api/demo/v1/settings/` return the school name, MoE registration code, exchange rate, pass threshold, honor-roll threshold, marking-period weight, semester-exam weight, the current academic year, the active marking period, and `absence_alert_trigger` (`auto` or `manual`). Absence alert trigger is Principal-only, edited on the School profile settings card, and controls whether unexcused-absence notifications queue for Celery on roll-call save or wait for a manual dispatch from Daily Attendance.
 
 The two grading weights must sum to 100. The exchange rate must be greater than zero. The active marking period must be Period 1 through Period 6. `SEM1_EXAM` is the 3rd period exam, which is the semester 1 exam. `SEM2_EXAM` is the 6th period exam, which is the semester 2 final. Those exams have dates and a lock flag, and they cannot be the active period.
 

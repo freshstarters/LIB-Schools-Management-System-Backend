@@ -23,7 +23,7 @@ Withdraw sets status to `withdrawn`, clears `current_classroom`, and snapshots `
 
 The directory shows the primary guardian's name and phone. Enroll and the profile inspector can set `primary_guardian_id`. An existing link becomes the only primary. A guardian who is not yet linked is linked as relationship `guardian` and set primary. An empty value clears the primary flag and leaves the other links in place.
 
-Attendance %, yearly average, exam clearance, and LRD balance are not part of this screen yet. Those fields return `null` and the UI shows `—`. The summary cards Visible Students, Honor Roll (≥85%), At Risk (<70%), and Exam Cleared follow that rule: only the visible-student count is live, and the other three stay `—` until yearly averages and invoices exist.
+`attendance_pct` and `yearly_avg_pct` are cached from the Daily Attendance register (period and academic-year rollups). Until a student has marked sessions they stay `null` and the UI shows `—`. Exam clearance and LRD balance remain `null` until those domains ship. The summary cards Visible Students, Honor Roll (≥85%), At Risk (<70%), and Exam Cleared follow that rule: only the visible-student count is live from enrollment status; honor-roll / at-risk cards still use status flags, and Exam Cleared stays `—` until invoices exist.
 
 ## Filters and summary
 
