@@ -133,10 +133,8 @@ EMAIL_CONFIGURED = bool(
     and EMAIL_HOST_PASSWORD
     and DEFAULT_FROM_EMAIL
 )
-if DEBUG:
-    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
-elif EMAIL_CONFIGURED:
-    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+if EMAIL_CONFIGURED or DEBUG:
+    EMAIL_BACKEND = "core.integrations.email_backend.DebugAwareEmailBackend"
 else:
     EMAIL_BACKEND = "django.core.mail.backends.dummy.EmailBackend"
 
