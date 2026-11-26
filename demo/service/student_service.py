@@ -76,8 +76,25 @@ def allocate_student_code(*, year=None):
         return f"{prefix}{next_number:04d}"
 
 
+def _lrd_balance(student):
+    from demo.service.finance_read import balance_lrd
+
+    return balance_lrd(student)
+
+
+def _exam_clearance(student):
+    from demo.models import SchoolConfig
+    from demo.service.finance_read import clearance_label
+
+    config = SchoolConfig.objects.only("active_marking_period_id").first()
+    period_id = None if config is None else config.active_marking_period_id
+    return clearance_label(student, period_id)
+
+
 def students_for_actor(memberships):
     roles = {row.role for row in memberships}
+    from demo.service.finance_read import clearance_prefetch, invoice_prefetch
+
     query = Student.objects.select_related(
         "campus",
         "current_classroom__grade_level__division",
@@ -92,7 +109,9 @@ def students_for_actor(memberships):
                 "guardian"
             ),
             to_attr="primary_links",
-        )
+        ),
+        invoice_prefetch(),
+        clearance_prefetch(),
     )
     if roles.intersection(
         {
@@ -151,6 +170,13 @@ def filtered_students(memberships, params):
     campus = (params.get("campus") or "").strip()
     if campus:
         query = query.filter(campus_id=campus)
+
+    catchment = (params.get("catchment") or "").strip()
+    if catchment:
+        if catchment.lower() in {"unspecified", "none", "blank"}:
+            query = query.filter(Q(catchment_zone="") | Q(catchment_zone__isnull=True))
+        else:
+            query = query.filter(catchment_zone__iexact=catchment)
 
     division = (params.get("division") or "").strip()
     if division:
@@ -459,8 +485,8 @@ def student_payload(student):
             if student.yearly_attendance_pct is None
             else float(student.yearly_attendance_pct)
         ),
-        "exam_clearance": None,
-        "lrd_balance_lrd": None,
+        "exam_clearance": _exam_clearance(student),
+        "lrd_balance_lrd": _lrd_balance(student),
         "updated_at": student.updated_at.isoformat(),
     }
 

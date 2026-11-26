@@ -249,7 +249,9 @@ def guardian_payload(profile, *, memberships=None):
         "updated_at": profile.updated_at.isoformat(),
     }
     if show_balance:
-        body["family_balance_lrd"] = None
+        from demo.service.finance_read import family_balance_lrd
+
+        body["family_balance_lrd"] = family_balance_lrd(profile)
     return body
 
 
@@ -274,7 +276,9 @@ def link_payload(link, *, include_balance=True):
         "is_financial_responsible": link.is_financial_responsible,
     }
     if include_balance:
-        body["lrd_balance_lrd"] = None
+        from demo.service.finance_read import balance_lrd
+
+        body["lrd_balance_lrd"] = balance_lrd(student)
     return body
 
 
