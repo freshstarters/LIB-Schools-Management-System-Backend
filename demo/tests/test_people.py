@@ -142,6 +142,42 @@ class PeopleDirectoryTests(TestCase):
         )
         self.assertEqual(denied.status_code, 400)
 
+    def test_staff_division_accepts_id_or_name_and_rejects_unknown(self):
+        from demo.models import Division
+
+        senior = Division.objects.get(name="Senior High")
+        by_id = self._create_staff(
+            email="div.id@gojo.test",
+            phone="0775550020",
+            division_id=str(senior.pk),
+        )
+        self.assertEqual(by_id["division_id"], str(senior.pk))
+        self.assertEqual(by_id["division"], "Senior High")
+
+        by_name = self._create_staff(
+            email="div.name@gojo.test",
+            phone="0775550021",
+            division_id="Senior High",
+        )
+        self.assertEqual(by_name["division"], "Senior High")
+
+        unknown = self.client.post(
+            TEACHERS,
+            data={
+                "full_name": "Missing Division",
+                "role": "teacher",
+                "phone": "0775550022",
+                "email": "div.bad@gojo.test",
+                "division_id": "Not A Division",
+            },
+            content_type="application/json",
+            **_auth(self.principal, "principal"),
+        )
+        self.assertEqual(unknown.status_code, 400, unknown.content)
+        body = unknown.json()
+        self.assertEqual(body["code"], "validation_error")
+        self.assertIn("Division was not found.", body["fields"]["division_id"])
+
     def test_registrar_cannot_write_staff(self):
         response = self.client.post(
             TEACHERS,

@@ -1,5 +1,7 @@
 """Teachers and administrative staff directory."""
 
+import uuid
+
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -75,10 +77,18 @@ def filtered_staff(memberships, params):
         )
     campus = str(params.get("campus") or "").strip()
     if campus:
-        query = query.filter(campus_id=campus)
+        campus_uuid = _parse_uuid(campus)
+        if campus_uuid is not None:
+            query = query.filter(campus_id=campus_uuid)
+        else:
+            query = query.filter(campus__name=campus)
     division = str(params.get("division") or "").strip()
     if division:
-        query = query.filter(Q(division_id=division) | Q(division__name=division))
+        division_uuid = _parse_uuid(division)
+        if division_uuid is not None:
+            query = query.filter(Q(division_id=division_uuid) | Q(division__name=division))
+        else:
+            query = query.filter(division__name=division)
     return query.order_by("staff_code")
 
 
@@ -264,12 +274,21 @@ def _role(raw):
     return value
 
 
+def _parse_uuid(raw):
+    try:
+        return uuid.UUID(str(raw))
+    except (TypeError, ValueError, AttributeError):
+        return None
+
+
 def _optional_division(raw):
     if raw in (None, ""):
         return None
     text = str(raw).strip()
-    division = Division.objects.filter(pk=text).first()
-    if division is None:
+    parsed = _parse_uuid(text)
+    if parsed is not None:
+        division = Division.objects.filter(pk=parsed).first()
+    else:
         division = Division.objects.filter(name=text).first()
     if division is None:
         _invalid("division_id", "Division was not found.")
@@ -279,7 +298,12 @@ def _optional_division(raw):
 def _optional_campus(raw):
     if raw in (None, ""):
         return None
-    campus = Campus.objects.filter(pk=raw).first()
+    text = str(raw).strip()
+    parsed = _parse_uuid(text)
+    if parsed is not None:
+        campus = Campus.objects.filter(pk=parsed).first()
+    else:
+        campus = Campus.objects.filter(name=text).first()
     if campus is None:
         _invalid("campus_id", "Campus was not found.")
     return campus
