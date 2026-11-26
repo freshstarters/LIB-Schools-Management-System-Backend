@@ -168,3 +168,35 @@ class NotificationLog(models.Model):
 
     def __str__(self):
         return f"{self.channel} {self.status}"
+
+
+class AuditEvent(models.Model):
+    """Immutable record of one sensitive write. No update or delete API."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    actor = models.ForeignKey(
+        User,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="audit_events",
+    )
+    actor_name = models.CharField(max_length=160, blank=True)
+    role = models.CharField(max_length=32, blank=True)
+    campus_id = models.UUIDField(null=True, blank=True)
+    app_scope = models.CharField(max_length=8, blank=True)
+    module = models.CharField(max_length=64, blank=True)
+    entity_type = models.CharField(max_length=64)
+    entity_id = models.CharField(max_length=64, blank=True)
+    action = models.CharField(max_length=120)
+    before_json = models.JSONField(null=True, blank=True)
+    after_json = models.JSONField(null=True, blank=True)
+    headline = models.CharField(max_length=240, blank=True)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.action} {self.entity_type} {self.created_at}"

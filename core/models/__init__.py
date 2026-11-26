@@ -1,6 +1,7 @@
 """Core models. Import concrete classes from here."""
 
 from core.models.access import (
+    AuditEvent,
     IdempotencyRecord,
     InviteToken,
     NotificationLog,
@@ -18,6 +19,7 @@ from core.models.platform import (
 from core.models.school import Division, Subject
 
 __all__ = [
+    "AuditEvent",
     "Division",
     "IdempotencyRecord",
     "InviteToken",

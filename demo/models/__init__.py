@@ -6,7 +6,10 @@ from demo.models.academics import (
     TeacherSubstitution,
     TimetableSlot,
 )
+from demo.models.admissions import AdmissionApplicant
 from demo.models.attendance import AbsenceAlert, AttendanceRecord, AttendanceSession
+from demo.models.finance import ExamClearance, PaymentReceipt, StudentInvoice
+from demo.models.library import LibraryBook
 from demo.models.people import (
     AuthorizedPickup,
     ConductNote,
@@ -24,10 +27,12 @@ from demo.models.school import (
     MarkingPeriod,
     SchoolConfig,
 )
+from demo.models.waec import WaecCandidate
 
 __all__ = [
     "AbsenceAlert",
     "AcademicYear",
+    "AdmissionApplicant",
     "AttendanceRecord",
     "AttendanceSession",
     "AuthorizedPickup",
@@ -36,16 +41,21 @@ __all__ = [
     "Classroom",
     "ConductNote",
     "Division",
+    "ExamClearance",
     "GradeLevel",
     "GuardianProfile",
+    "LibraryBook",
     "MarkingPeriod",
+    "PaymentReceipt",
     "SchoolConfig",
     "StaffProfile",
     "Student",
     "StudentGuardianLink",
+    "StudentInvoice",
     "StudentWelfare",
     "Subject",
     "TeacherAbsence",
     "TeacherSubstitution",
     "TimetableSlot",
+    "WaecCandidate",
 ]
