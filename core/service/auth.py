@@ -197,6 +197,23 @@ def user_from_bearer(request, expected_scope):
     return user
 
 
+def campus_id_for(user):
+    """Campus UUID for the highest role, or None when school-wide or mixed."""
+    role = highest_role(user)
+    if not role:
+        return None
+    campuses = {
+        campus_id
+        for campus_id in user.memberships.filter(role=role).values_list(
+            "campus_id", flat=True
+        )
+    }
+    if len(campuses) == 1:
+        only = next(iter(campuses))
+        return str(only) if only is not None else None
+    return None
+
+
 def public_user(user):
     return {
         "id": str(user.pk),
@@ -207,6 +224,7 @@ def public_user(user):
         "role": highest_role(user),
         "display_name": user.display_name,
         "account": account_kind(user),
+        "campus_id": campus_id_for(user),
     }
 
 

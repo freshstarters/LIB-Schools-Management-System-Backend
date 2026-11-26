@@ -204,6 +204,7 @@ def grade_payload(grade):
     return {
         "id": str(grade.pk),
         "name": grade.name,
+        "division_id": str(grade.division_id),
         "division": grade.division.name,
     }
 

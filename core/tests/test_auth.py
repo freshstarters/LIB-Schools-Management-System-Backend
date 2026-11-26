@@ -9,7 +9,7 @@ from django.test import Client, SimpleTestCase, TestCase, override_settings
 from rest_framework.settings import api_settings
 
 from core.helpers.phone import InvalidLiberianPhone, normalize_liberian_phone
-from core.models import TenantSchool, User
+from core.models import RoleMembership, TenantSchool, User
 from core.tenancy.claims import decode_access_token
 from core.tests.support import bearer
 
@@ -139,6 +139,44 @@ class AuthTests(TestCase):
         by_phone = post_json(self.client, DEMO_LOGIN, {"login": "0770 123 456", "password": PASSWORD})
         self.assertEqual(by_phone.status_code, 200, by_phone.content)
         self.assertEqual(by_phone.json()["user"]["phone"], "+231770123456")
+        self.assertIsNone(by_phone.json()["user"]["campus_id"])
+
+    def test_campus_scoped_registrar_exposes_campus_id(self):
+        user = make_user("campus.registrar@gojo.test", app_scope=User.AppScope.DEMO)
+        campus_id = uuid.uuid4()
+        RoleMembership.objects.create(
+            user=user,
+            role=RoleMembership.Role.REGISTRAR,
+            campus_id=campus_id,
+        )
+        RoleMembership.objects.create(
+            user=user,
+            role=RoleMembership.Role.TEACHER,
+            campus_id=uuid.uuid4(),
+        )
+        logged_in = post_json(
+            self.client,
+            DEMO_LOGIN,
+            {"login": "campus.registrar@gojo.test", "password": PASSWORD},
+        )
+        self.assertEqual(logged_in.status_code, 200, logged_in.content)
+        body = logged_in.json()["user"]
+        self.assertEqual(body["role"], "registrar")
+        self.assertEqual(body["campus_id"], str(campus_id))
+
+        school_wide = make_user("school.registrar@gojo.test", app_scope=User.AppScope.DEMO)
+        RoleMembership.objects.create(
+            user=school_wide,
+            role=RoleMembership.Role.REGISTRAR,
+            campus_id=None,
+        )
+        wide = post_json(
+            self.client,
+            DEMO_LOGIN,
+            {"login": "school.registrar@gojo.test", "password": PASSWORD},
+        )
+        self.assertEqual(wide.status_code, 200, wide.content)
+        self.assertIsNone(wide.json()["user"]["campus_id"])
 
     def test_failed_login_uses_one_message(self):
         make_user("ada@gojo.test", app_scope=User.AppScope.DEMO, active=False)
