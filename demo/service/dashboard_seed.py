@@ -1,0 +1,473 @@
+"""Idempotent dashboard domain seed for manual Principal Dashboard testing."""
+
+from datetime import datetime, time, timedelta
+from decimal import Decimal
+from uuid import uuid4
+
+from django.db import transaction
+from django.utils import timezone
+
+from core.models import RoleMembership, User
+from core.service.audit_service import write_audit_event
+from demo.models import (
+    AcademicYear,
+    AdmissionApplicant,
+    AttendanceRecord,
+    AttendanceSession,
+    Campus,
+    Classroom,
+    ExamClearance,
+    GradeLevel,
+    LibraryBook,
+    MarkingPeriod,
+    PaymentReceipt,
+    SchoolConfig,
+    Student,
+    StudentInvoice,
+    TeacherAbsence,
+    TimetableSlot,
+    WaecCandidate,
+)
+from demo.service.attendance_service import ROSTER_STATUSES
+from demo.service.dashboard_service import CATCHMENT_ZONES
+from demo.service.waec_service import apply_readiness
+
+TUITION_LRD = Decimal("192000.00")
+BATCH = 400
+
+
+def seed_dashboard_domain():
+    config = SchoolConfig.objects.select_related(
+        "academic_year",
+        "active_marking_period",
+    ).first()
+    if config is None or config.academic_year is None:
+        return {"skipped": "school_profile"}
+    year = config.academic_year
+    period = config.active_marking_period
+    fx = config.lrd_per_usd
+    today = timezone.localdate()
+    with transaction.atomic():
+        catchment = _seed_catchment()
+        attendance = _seed_today_attendance(today)
+        uncovered = _seed_uncovered(today)
+        invoices = _seed_invoices(year, period, fx, today)
+        waec = _seed_waec(year, config.pass_threshold)
+        applicants = _seed_applicants()
+        books = _seed_books()
+        audit = _seed_audit()
+    return {
+        "catchment": catchment,
+        "attendance": attendance,
+        "uncovered": uncovered,
+        "invoices": invoices,
+        "waec": waec,
+        "applicants": applicants,
+        "books": books,
+        "audit": audit,
+    }
+
+
+def _seed_catchment():
+    updated = 0
+    students = list(
+        Student.objects.filter(status__in=ROSTER_STATUSES)
+        .order_by("student_code")
+        .only("id", "catchment_zone")
+    )
+    for index, student in enumerate(students):
+        zone = CATCHMENT_ZONES[index % len(CATCHMENT_ZONES)]
+        if student.catchment_zone != zone:
+            student.catchment_zone = zone
+            updated += 1
+    if updated:
+        Student.objects.bulk_update(students, ["catchment_zone"], batch_size=BATCH)
+    return updated
+
+
+def _seed_today_attendance(today):
+    created_sessions = 0
+    created_records = 0
+    for campus in Campus.objects.order_by("name"):
+        classroom = (
+            Classroom.objects.filter(campus=campus, students__status__in=ROSTER_STATUSES)
+            .distinct()
+            .order_by("grade_level__sort_order", "section_name")
+            .first()
+        )
+        if classroom is None:
+            continue
+        session, made = AttendanceSession.objects.get_or_create(
+            classroom=classroom,
+            date=today,
+            defaults={
+                "locked_at": timezone.now(),
+                "taken_by": classroom.homeroom_teacher,
+            },
+        )
+        if made:
+            created_sessions += 1
+        elif session.locked_at is None:
+            session.locked_at = timezone.now()
+            session.taken_by = classroom.homeroom_teacher
+            session.save(update_fields=["locked_at", "taken_by"])
+        roster = list(
+            Student.objects.filter(
+                current_classroom=classroom,
+                status__in=ROSTER_STATUSES,
+            ).order_by("student_code")
+        )
+        existing = set(
+            AttendanceRecord.objects.filter(session=session).values_list(
+                "student_id", flat=True
+            )
+        )
+        rows = []
+        for index, student in enumerate(roster):
+            if student.pk in existing:
+                continue
+            status = (
+                AttendanceRecord.Status.ABSENT
+                if index % 7 == 0
+                else AttendanceRecord.Status.PRESENT
+            )
+            rows.append(
+                AttendanceRecord(
+                    id=uuid4(),
+                    session=session,
+                    student=student,
+                    status=status,
+                )
+            )
+        if rows:
+            AttendanceRecord.objects.bulk_create(rows, batch_size=BATCH)
+            created_records += len(rows)
+    return {"sessions": created_sessions, "records": created_records}
+
+
+def _seed_uncovered(today):
+    weekday = today.weekday()
+    day_map = {
+        0: TimetableSlot.Day.MONDAY,
+        1: TimetableSlot.Day.TUESDAY,
+        2: TimetableSlot.Day.WEDNESDAY,
+        3: TimetableSlot.Day.THURSDAY,
+        4: TimetableSlot.Day.FRIDAY,
+    }
+    day = day_map.get(weekday)
+    if day is None:
+        return 0
+    slot = (
+        TimetableSlot.objects.filter(day_of_week=day, teacher__isnull=False)
+        .select_related("teacher", "classroom")
+        .order_by("period_number")
+        .first()
+    )
+    if slot is None:
+        template = (
+            TimetableSlot.objects.filter(teacher__isnull=False)
+            .select_related("teacher", "classroom", "subject")
+            .order_by("period_number")
+            .first()
+        )
+        if template is None:
+            return 0
+        slot, _ = TimetableSlot.objects.get_or_create(
+            classroom=template.classroom,
+            day_of_week=day,
+            period_number=template.period_number,
+            defaults={
+                "subject": template.subject,
+                "teacher": template.teacher,
+                "room_label": template.room_label,
+            },
+        )
+        if slot.teacher_id is None:
+            slot.teacher = template.teacher
+            slot.subject = template.subject
+            slot.save(update_fields=["teacher", "subject"])
+    TeacherAbsence.objects.update_or_create(
+        teacher=slot.teacher,
+        date=today,
+        defaults={"reason": "Seeded uncovered bell for Principal Dashboard"},
+    )
+    return 1
+
+
+def _seed_invoices(year, period, fx, today):
+    students = list(
+        Student.objects.filter(status__in=ROSTER_STATUSES)
+        .order_by("student_code")
+        .only("id", "student_code")
+    )
+    existing = set(
+        StudentInvoice.objects.filter(academic_year=year).values_list(
+            "student_id", flat=True
+        )
+    )
+    invoices = []
+    receipts = []
+    clearances = []
+    receipt_seq = PaymentReceipt.objects.count() + 1
+    invoice_seq = StudentInvoice.objects.count() + 1
+    now = timezone.now()
+    for index, student in enumerate(students):
+        if student.pk in existing:
+            continue
+        bucket = index % 10
+        if bucket < 6:
+            paid = TUITION_LRD
+            status = StudentInvoice.Status.PAID
+            balance = Decimal("0")
+        elif bucket < 8:
+            paid = (TUITION_LRD / 2).quantize(Decimal("0.01"))
+            status = StudentInvoice.Status.PARTIAL
+            balance = TUITION_LRD - paid
+        else:
+            paid = Decimal("0")
+            status = StudentInvoice.Status.OPEN
+            balance = TUITION_LRD
+        invoice = StudentInvoice(
+            id=uuid4(),
+            invoice_number=f"INV-{year.label.replace('/', '')}-{invoice_seq:05d}",
+            student=student,
+            academic_year=year,
+            itemized={"tuition_lrd": str(TUITION_LRD)},
+            total_lrd=TUITION_LRD,
+            discount_lrd=Decimal("0"),
+            paid_lrd=paid,
+            balance_lrd=balance,
+            status=status,
+            fx_rate_snapshot=fx,
+        )
+        invoices.append(invoice)
+        invoice_seq += 1
+        if paid > 0:
+            method = (
+                PaymentReceipt.Method.LONESTAR_MTN_MOMO,
+                PaymentReceipt.Method.ORANGE_MONEY,
+                PaymentReceipt.Method.BANK_DEPOSIT,
+                PaymentReceipt.Method.CASH,
+            )[index % 4]
+            if bucket < 6:
+                paid_at = timezone.make_aware(datetime.combine(today - timedelta(days=index % 5), time(10, 0)))
+            elif index % 3 == 0:
+                paid_at = timezone.make_aware(
+                    datetime.combine(today - timedelta(days=20 + (index % 5)), time(11, 0))
+                )
+            else:
+                paid_at = timezone.make_aware(
+                    datetime.combine(today - timedelta(days=45 + (index % 10)), time(12, 0))
+                )
+            receipts.append(
+                PaymentReceipt(
+                    id=uuid4(),
+                    receipt_number=f"RCP-{today.year}-{receipt_seq:05d}",
+                    invoice=invoice,
+                    method=method,
+                    reference_number=f"SEED-{receipt_seq}",
+                    tendered_currency=PaymentReceipt.Currency.LRD,
+                    tendered_amount=paid,
+                    fx_rate_lrd_per_usd=fx,
+                    settled_amount_lrd=paid,
+                    status=PaymentReceipt.Status.CONFIRMED,
+                    paid_at=paid_at,
+                )
+            )
+            receipt_seq += 1
+        if period is not None:
+            clearances.append(
+                ExamClearance(
+                    id=uuid4(),
+                    student=student,
+                    marking_period=period,
+                    status=(
+                        ExamClearance.Status.CLEARED
+                        if balance == 0
+                        else ExamClearance.Status.HOLD
+                    ),
+                )
+            )
+    StudentInvoice.objects.bulk_create(invoices, batch_size=BATCH)
+    PaymentReceipt.objects.bulk_create(receipts, batch_size=BATCH)
+    if clearances:
+        ExamClearance.objects.bulk_create(clearances, ignore_conflicts=True, batch_size=BATCH)
+    return {"invoices": len(invoices), "receipts": len(receipts), "clearances": len(clearances)}
+
+
+def _seed_waec(year, pass_threshold):
+    grades = GradeLevel.objects.filter(name__in=["Grade 9", "Grade 12"])
+    students = list(
+        Student.objects.filter(
+            status__in=ROSTER_STATUSES,
+            current_classroom__grade_level__in=grades,
+        )
+        .select_related("current_classroom__grade_level")
+        .order_by("student_code")
+    )
+    existing = set(WaecCandidate.objects.values_list("student_id", flat=True))
+    rows = []
+    for index, student in enumerate(students):
+        if student.pk in existing:
+            continue
+        grade_name = student.current_classroom.grade_level.name
+        level = (
+            WaecCandidate.ExamLevel.LJHSCE_G9
+            if grade_name == "Grade 9"
+            else WaecCandidate.ExamLevel.WASSCE_G12
+        )
+        fee_bucket = index % 5
+        if fee_bucket == 0:
+            fee = WaecCandidate.FeeStatus.UNPAID
+        elif fee_bucket == 1:
+            fee = WaecCandidate.FeeStatus.PARTIAL
+        else:
+            fee = WaecCandidate.FeeStatus.PAID
+        docs_ok = index % 6 != 0
+        mock = Decimal("62.0") + Decimal(index % 30)
+        lab_ok = index % 4 != 0
+        candidate = WaecCandidate(
+            id=uuid4(),
+            student=student,
+            academic_year=year,
+            exam_level=level,
+            candidate_number=f"WAEC-{year.label[:4]}-{index + 1:04d}",
+            registered_subjects=["English", "Mathematics"],
+            lab_practical_complete=lab_ok,
+            mock_avg=mock,
+            exam_fee_status=fee,
+            documents_complete=docs_ok,
+            missing_document_label="" if docs_ok else "Birth certificate",
+        )
+        apply_readiness(candidate, pass_threshold=pass_threshold)
+        rows.append(candidate)
+        if not student.is_waec_candidate:
+            student.is_waec_candidate = True
+    if rows:
+        WaecCandidate.objects.bulk_create(rows, batch_size=BATCH)
+        Student.objects.filter(pk__in=[row.student_id for row in rows]).update(
+            is_waec_candidate=True
+        )
+    return len(rows)
+
+
+def _seed_applicants():
+    campus = Campus.objects.order_by("name").first()
+    grade = GradeLevel.objects.filter(name="Grade 1").first() or GradeLevel.objects.first()
+    if campus is None or grade is None:
+        return 0
+    specs = (
+        ("Musu Kollie", AdmissionApplicant.Stage.INQUIRY),
+        ("Joseph Paye", AdmissionApplicant.Stage.APPLICATION),
+        ("Faith Toe", AdmissionApplicant.Stage.PLACEMENT_TEST),
+        ("Daniel Freeman", AdmissionApplicant.Stage.ACCEPTED),
+        ("Helena Johnson", AdmissionApplicant.Stage.ACCEPTED),
+    )
+    created = 0
+    for name, stage in specs:
+        _, made = AdmissionApplicant.objects.get_or_create(
+            full_name=name,
+            target_campus=campus,
+            target_grade=grade,
+            defaults={
+                "date_of_birth": timezone.localdate().replace(year=2015),
+                "gender": AdmissionApplicant.Gender.FEMALE
+                if "a" in name.lower()
+                else AdmissionApplicant.Gender.MALE,
+                "guardian_name": f"Parent of {name.split()[0]}",
+                "guardian_phone": "+231770000001",
+                "stage": stage,
+                "previous_school": "Community School",
+            },
+        )
+        if made:
+            created += 1
+    return created
+
+
+def _seed_books():
+    campuses = list(Campus.objects.order_by("name"))
+    if not campuses:
+        return 0
+    specs = (
+        ("ENG-01", "Liberian English Reader", "Ministry of Education"),
+        ("MATH-01", "Junior High Mathematics", "WAEC Prep"),
+        ("SCI-01", "Integrated Science", "Science Desk"),
+        ("HIST-01", "History of Liberia", "Social Studies"),
+        ("LIT-01", "West African Literature", "English Dept"),
+        ("GEO-01", "Geography of West Africa", "Social Studies"),
+    )
+    created = 0
+    for campus in campuses:
+        for code, title, author in specs:
+            _, made = LibraryBook.objects.get_or_create(
+                campus=campus,
+                code=code,
+                defaults={
+                    "title": title,
+                    "author": author,
+                    "subject": author,
+                    "total_copies": 12,
+                    "available_copies": 10,
+                    "shelf_location": "A1",
+                },
+            )
+            if made:
+                created += 1
+    return created
+
+
+def _seed_audit():
+    if write_audit_event.__module__:
+        pass
+    actor = User.objects.filter(
+        memberships__role=RoleMembership.Role.BURSAR,
+        app_scope=User.AppScope.DEMO,
+    ).first()
+    principal = User.objects.filter(
+        memberships__role=RoleMembership.Role.PRINCIPAL,
+        app_scope=User.AppScope.DEMO,
+    ).first()
+    specs = (
+        (
+            actor,
+            "bursar",
+            "fees",
+            "payment_receipt",
+            "Recorded tuition payment",
+            "Joseph Freeman recorded LRD tuition payment via Lonestar MTN MoMo",
+        ),
+        (
+            principal,
+            "principal",
+            "attendance",
+            "attendance_session",
+            "Locked attendance register",
+            "Dr. Samuel Kollie locked today's attendance register",
+        ),
+        (
+            principal,
+            "principal",
+            "students",
+            "student",
+            "Reviewed catchment distribution",
+            "Dr. Samuel Kollie reviewed Greater Monrovia catchment distribution",
+        ),
+    )
+    created = 0
+    from core.models import AuditEvent
+
+    for user, role, module, entity_type, action, headline in specs:
+        if AuditEvent.objects.filter(headline=headline, app_scope="demo").exists():
+            continue
+        write_audit_event(
+            actor=user,
+            role=role,
+            app_scope="demo",
+            module=module,
+            entity_type=entity_type,
+            action=action,
+            headline=headline,
+        )
+        created += 1
+    return created

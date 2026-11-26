@@ -19,6 +19,7 @@ from demo.views.attendance import (
     AttendanceSummaryView,
     AttendanceUnlockView,
 )
+from demo.views.dashboard import DashboardView, SearchView
 from demo.views.settings import (
     AcademicYearDetailView,
     AcademicYearListView,
@@ -72,6 +73,8 @@ from core.views.onboarding import (
 )
 
 urlpatterns = [
+    path("dashboard/", DashboardView.as_view(), name="demo-dashboard"),
+    path("search/", SearchView.as_view(), name="demo-search"),
     path("settings/", SettingsView.as_view(), name="demo-settings"),
     path("campuses/", CampusListView.as_view(), name="demo-campuses"),
     path("campuses/<uuid:campus_id>/", CampusDetailView.as_view(), name="demo-campus-detail"),

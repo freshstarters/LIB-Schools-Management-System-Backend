@@ -11,6 +11,7 @@ from django.db import transaction
 from core.models import RoleMembership, User
 from core.models.platform import account_username
 from demo.models import Campus
+from demo.service.dashboard_seed import seed_dashboard_domain
 from demo.service.population import population_plan
 from demo.service.school_service import ensure_school_profile
 
@@ -51,6 +52,8 @@ class Command(BaseCommand):
             self.stdout.write(f"{email} {role}")
         created = _create_population(password, campuses)
         self.stdout.write(f"population {created}")
+        dashboard = seed_dashboard_domain()
+        self.stdout.write(f"dashboard_seed {dashboard}")
 
 
 def _create_population(password, campuses):
