@@ -13,6 +13,12 @@ from demo.views.classes import (
     TimetableListView,
     UncoveredTimetableView,
 )
+from demo.views.attendance import (
+    AttendanceAlertsDispatchView,
+    AttendanceBulkView,
+    AttendanceSummaryView,
+    AttendanceUnlockView,
+)
 from demo.views.settings import (
     AcademicYearDetailView,
     AcademicYearListView,
@@ -95,6 +101,18 @@ urlpatterns = [
         name="demo-timetable-substitutions",
     ),
     path("timetable/<uuid:slot_id>/", TimetableDetailView.as_view(), name="demo-timetable-detail"),
+    path("attendance/bulk/", AttendanceBulkView.as_view(), name="demo-attendance-bulk"),
+    path("attendance/summary/", AttendanceSummaryView.as_view(), name="demo-attendance-summary"),
+    path(
+        "attendance/sessions/<uuid:session_id>/unlock/",
+        AttendanceUnlockView.as_view(),
+        name="demo-attendance-unlock",
+    ),
+    path(
+        "attendance/alerts/dispatch/",
+        AttendanceAlertsDispatchView.as_view(),
+        name="demo-attendance-alerts-dispatch",
+    ),
     path("students/", StudentListView.as_view(), name="demo-students"),
     path("students/<uuid:student_id>/", StudentDetailView.as_view(), name="demo-student-detail"),
     path(
