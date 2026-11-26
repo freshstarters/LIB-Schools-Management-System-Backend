@@ -15,7 +15,7 @@ Assigned classrooms match the Classes pane rule: homeroom, subject teacher, or t
 
 ## Student records
 
-`POST /api/demo/v1/students/` enrolls a student (full name, campus, classroom, date of birth, gender; catchment optional). The server allocates a unique `GI-YYYY-NNNN` code for the Monrovia calendar year.
+`POST /api/demo/v1/students/` enrolls a student (full name, campus, classroom, date of birth, gender; catchment optional). The server allocates a unique `GI-YYYY-NNNN` code for the Monrovia calendar year. The Enroll Student modal starts the Campus select on the signed-in user's campus when their highest role is campus-scoped; a school-wide membership keeps the first campus in the list.
 
 Statuses: `active`, `honor_roll`, `at_risk`, `withdrawn`, `graduated`. WAEC candidacy is a separate `is_waec_candidate` flag (Grade 9 / Grade 12 only; cleared when the classroom is not those grades).
 

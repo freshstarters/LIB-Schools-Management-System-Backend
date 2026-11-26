@@ -22,7 +22,9 @@ The two grading weights must sum to 100. The exchange rate must be greater than 
 
 `GET` and `POST /api/demo/v1/academic-years/`, and `GET`, `PATCH`, and `DELETE /api/demo/v1/academic-years/<id>/`, manage years. Marking periods are nested on the year. The current year cannot be deleted. Deleting another year deletes its marking periods.
 
-`GET /api/demo/v1/grade-levels/` lists Nursery, ABC, K1, K2, and Grade 1 through Grade 12.
+`GET /api/demo/v1/grade-levels/` lists Nursery, ABC, K1, K2, and Grade 1 through Grade 12. Each row includes `division_id` and the division display name.
+
+Gojo divisions and subjects are seeded demo rows. Settings has no catalog tab. `GET /api/demo/v1/subjects/` is read-only; staff change which subjects a class takes through `PUT /api/demo/v1/classes/<id>/subjects/`. Division and subject create, update, and delete live on the general product at `/api/v1/divisions/` and `/api/v1/subjects/`.
 
 The seeded profile is Gojo Institute, academic year 2026/2027, active Period 2, rate 192 LRD per 1 USD, pass 70, honor roll 85, and weights 60 and 40. Campuses are Sinkor Main Campus (Grades 1–12), Paynesville Campus (Grades 1–12), and Gardnersville Campus (Nursery, ABC, K1, and K2).
 

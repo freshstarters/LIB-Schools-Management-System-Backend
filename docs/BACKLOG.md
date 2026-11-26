@@ -108,6 +108,7 @@
   - `demo/models/school.py`: `SchoolConfig`, `Campus` (name, address, catchment_zone, grades_served, lead_staff), `AcademicYear`, `MarkingPeriod` (`P1`–`P6`, `SEM1_EXAM`, `SEM2_EXAM`, dates, `is_locked`), `Division` (`ECE`, `Elementary`, `Junior High`, `Senior High`), `GradeLevel` (`Nursery`, `ABC`, `K1`, `K2`, `Grade 1`–`Grade 12`).
   - `/api/demo/v1/settings/`, `/campuses/`, `/academic-years/`, `/integrations/status/` endpoints with Principal/Bursar RBAC.
   - Wire `SettingsScreen` (matching `template1.html` settings sections: School & Campuses, Academic Calendar & Grading Weights, Currency & FX Rate, Integration Health status cards without raw secrets).
+  - Gojo does not expose a Settings division/subject catalog tab; divisions and subjects are seeded, `GET /api/demo/v1/subjects/` is read-only, class subject lists use `PUT /api/demo/v1/classes/<id>/subjects/`, and catalog create/update/delete stay on the general product at `/api/v1/divisions/` and `/api/v1/subjects/`.
 - **Reviewer Checks:**
   - Changing LRD/USD exchange rate in Settings immediately updates the topbar `+ USD` reference calculations across the app.
   - Updating grading weights rejects payloads not summing to 100%.

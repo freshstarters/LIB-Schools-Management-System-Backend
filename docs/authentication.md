@@ -54,7 +54,7 @@ There is no public registration route. A principal or platform super admin may i
 
 `POST .../auth/invites/accept/` takes the token and either a password or a Google `id_token`. Sending both or neither returns `400`. The Google email must match the invited account. Accept marks the account active and starts a session. A used or expired token with no matching `Idempotency-Key` returns `400` and "This invite is invalid." The same key and body checks the password or Google token again and starts a new session. The access token is not stored. A failed check returns `400`, `invite_used`, and "This invite was already used. Sign in." A different body with that key returns `409`.
 
-When `DEBUG` is true, mail is printed to the console. When `DEBUG` is false and the SMTP settings are incomplete, the invite is still stored, `delivery` is `UNCONFIGURED`, and nothing is sent.
+When SMTP is configured, invites are sent through SMTP. When `DEBUG` is true, the same message is also printed to the console for local testing. When `DEBUG` is false and the SMTP settings are incomplete, the invite is still stored, `delivery` is `UNCONFIGURED`, and nothing is sent.
 
 ## Password reset
 
