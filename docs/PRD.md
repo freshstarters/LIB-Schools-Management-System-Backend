@@ -15,7 +15,7 @@
 Liberian K–12 schools (private, mission, and community institutions operating from Nursery through Grade 12) largely rely on paper attendance ledgers, disconnected Excel grade sheets, manual carbon-copy receipt books, and ad-hoc WhatsApp/SMS broadcasts. Administrators struggle with:
 - Tracking Liberia's **6 Marking Periods and 2 Semester Exams** (0–100 scale, 70% pass mark) alongside **WAEC / WASSCE (Grade 12)** and **LJHSCE (Grade 9)** exam readiness.
 - Managing **dual-currency school finances** where tuition and fees are quoted primarily in **Liberian Dollars (LRD)** with optional **US Dollar (USD)** reference conversion and payments arriving via Cash, Bank Deposit Slips (LBDI, Ecobank, UBA, GTBank), Lonestar Cell MTN MoMo, and Orange Money Liberia.
-- Enforcing **Bursar Exam Clearance** workflows fairly and transparently before period and semester exams.
+- Enforcing **Business Manager Exam Clearance** workflows fairly and transparently before period and semester exams.
 - Maintaining operational continuity during **intermittent electricity and unstable mobile/broadband internet** across Monrovia and county campuses.
 - Keeping parents informed via SMS/WhatsApp and giving guardians and students self-service access to attendance, grades, report cards, and fee balances.
 
@@ -59,39 +59,44 @@ The backend repository serves a **dual-product architecture** on a single Django
 |---|---|---|---|
 | `platform_super_admin` | Platform Super Admin | `core` Platform Only | Provision/suspend tenant schools, monitor per-tenant DB health/migrations, inspect global audit & SMS gateway health, manage tenant plans. |
 | `principal` | Principal / Headteacher | Full School (All Campuses) | Morning operational overview, attendance & fee collection trends, WAEC compliance, staff management, academic year/settings governance, approvals, AI briefings. |
-| `registrar` | Vice Principal / Registrar | Academic & Enrollment (Assigned or All Campuses) | Admissions pipeline (Inquiry to Enrolled), student records, welfare/pickup & conduct logs, classes & timetables, gradebook oversight, WAEC registration, report cards, transcripts, year-end promotion. |
-| `bursar` | Bursar / Finance Officer | Financial Operations (Assigned or All Campuses) | Fee schedules (Tuition, Registration & ID, Uniform & Books, WAEC/PTA), student invoices, LRD/USD payment recording, receipts, receipt voiding with audit trail, Exam Clearance flags, SMS Wallet top-ups. |
-| `teacher` | Classroom / Subject Teacher | Own Assigned Classes & Subjects | Daily attendance roll call, 6-period + semester exam score entry, conduct & homeroom notes, viewing own weekly timetable & substitute duties, messaging guardians of assigned students. |
-| `support_staff` | Support Staff (Librarian / Transport Coordinator) | Assigned Operational Module | Manage Library & Textbooks catalog/issuance/returns and/or School Bus Routes, driver assignments, and student route rosters. |
-| `parent` | Parent / Guardian | Linked Children Only | View children's daily attendance, period/semester grades, downloadable PDF report cards, WAEC status, LRD/USD invoices & receipts, exam clearance status, school announcements, and SMS consent preferences. |
-| `student` | Student | Self Only | View own weekly timetable, attendance record, period/semester grades, downloadable report cards, borrowed library books, assigned bus route, and school announcements. |
+| `registrar` | Registrar | Academic Records & Enrollment (Assigned or All Campuses) | Admissions pipeline (Inquiry to Enrolled), student and parent records, report cards, transcripts, year-end promotion. |
+| `vice_principal_instruction` | Vice Principal for Instruction | Instruction (Assigned or All Campuses) | Classes, weekly timetable, gradebook and period locks, and the academic side of WAEC readiness. |
+| `vice_principal_student_affairs` | Vice Principal for Student Affairs | Student Affairs (Assigned or All Campuses) | Attendance oversight, welfare, and conduct. Also called Dean of Students. |
+| `vice_principal_administration` | Vice Principal for Administration | Administration (Assigned or All Campuses) | Staff records, announcements, morning and evening sessions, and senior-high departments. |
+| `business_manager` | Business Manager | Financial Operations (Assigned or All Campuses) | Fee schedules (Tuition, Registration & ID, Uniform & Books, WAEC/PTA) with separate morning and evening amounts, student invoices, LRD/USD payment recording, receipts, receipt voiding with audit trail, Exam Clearance flags, SMS Wallet top-ups. |
+| `teacher` | Classroom / Subject Teacher | Own Assigned Classes & Subjects | Daily attendance roll call, 6-period + semester exam score entry, conduct & homeroom notes, viewing own weekly timetable & substitute duties, messaging guardians of assigned students, uploading PDF materials for assigned subjects. |
+| `support_staff` | Support Staff (Librarian / Transport Coordinator) | Assigned Operational Module | Manage Library & Textbooks catalog, PDF materials, issuance/returns, and/or School Bus Routes, driver assignments, and student route rosters. |
+| `parent` | Parent / Guardian | Linked Children Only | View children's daily attendance, period/semester grades, downloadable PDF report cards, WAEC status, LRD/USD invoices & receipts, exam clearance status, school announcements, and SMS consent preferences. A parent with no email and no phone signs in with a username the office sets. |
+| `student` | Student | Self Only | View own weekly timetable, attendance record, period/semester grades, downloadable report cards, borrowed library books, PDF materials for their grade and department, assigned bus route, school announcements, and their own invoices, receipts, and exam clearance. A student with a login can pay their own invoice by mobile money. |
 
 ### 2.2 Permission Matrix
 
 Legend: `CRUD` = Create/Read/Update/Delete, `CRU` = Create/Read/Update, `R` = Read, `R(own)` = Read scoped to assigned classes/children/self, `RW(own)` = Read/Write scoped to own classes/records, `—` = Denied (`403 Forbidden`).
 
-| Module / Capability | Super Admin (`core`) | Principal | Registrar | Bursar | Teacher | Support Staff | Parent | Student |
-|---|---|---|---|---|---|---|---|---|
-| Tenant Provisioning & DB Ops (`core`) | CRUD | — | — | — | — | — | — | — |
-| Principal Dashboard & Campus Analytics | R (platform) | R | R (academic) | R (finance) | R(own) | R(own) | — | — |
-| Students Directory & Inspector | — | CRUD | CRUD | R (finance tab) | R(own) + Notes | R (route/lib) | R(own) | R(self) |
-| Admissions Pipeline (Kanban + Table) | — | CRUD | CRUD | R | — | — | — | — |
-| Fee Schedule, Invoices, Payments, Voids | — | R + Approve Void | R (clearance) | CRUD | — | — | R(own) + Pay* | — |
-| Classes, Subjects & Weekly Timetable | — | CRUD | CRUD | R | R(own) | — | R(own) | R(self) |
-| Daily Attendance Register | — | CRUD | CRUD | — | RW(own) | — | R(own) | R(self) |
-| Gradebook (P1–P6 + Sem Exams) & Lock | — | CRUD + Lock | CRUD + Lock | — | RW(own) | — | R(own) | R(self) |
-| WAEC / WASSCE & LJHSCE Tracker | — | CRUD | CRUD | RW (exam fee) | R(own) | — | R(own) | R(self) |
-| Report Cards, Transcripts & Promotion | — | CRUD | CRUD | — | R(own) | — | R(own PDF) | R(self PDF) |
-| Teachers & Staff Directory | — | CRUD | R | R | R (colleagues) | R | — | — |
-| Parents & Guardians Directory | — | CRUD | CRUD | R | R(own) | R (pickup) | RW(self profile) | — |
-| Library & Textbooks | — | CRUD | R | — | R | CRUD (Lib) | R(own) | R(self) |
-| School Bus Routes | — | CRUD | R | — | R | CRUD (Trans) | R(own) | R(self) |
-| Announcements & Parent SMS / Wallet | — | CRUD + TopUp | CRU | TopUp + R | R (draft) | R | R (targeted) | R (targeted) |
-| AI Assist | — | R (all) | R (academic) | R (finance) | R(own) | — | — | — |
-| School Settings & FX Rate | — | CRUD | R | RW (FX/fees) | — | — | — | — |
-| Audit Log Drawer | R (all) | R (school) | R (academic) | R (finance) | — | — | — | — |
+| Module / Capability | Super Admin (`core`) | Principal | Registrar | Instruction | Student Affairs | Administration | Business Manager | Teacher | Support Staff | Parent | Student |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Tenant Provisioning & DB Ops (`core`) | CRUD | — | — | — | — | — | — | — | — | — | — |
+| Principal Dashboard & Campus Analytics | R (platform) | R | R (academic) | R (academic) | R (welfare) | R (admin) | R (finance) | R(own) | R(own) | — | — |
+| Students Directory & Inspector | — | CRUD | CRUD | R | RW (welfare & conduct) | R | R (finance tab) | R(own) + Notes | R (route/lib) | R(own) | R(self) |
+| Admissions Pipeline (Kanban + Table) | — | CRUD | CRUD | — | — | — | R | — | — | — | — |
+| Fee Schedule, Invoices, Payments, Voids | — | R + Approve Void | R (clearance) | — | — | — | CRUD | — | — | R(own) + Pay* | R(self) + Pay* |
+| Classes, Subjects & Weekly Timetable | — | CRUD | R | CRUD | R | R | R | R(own) | — | R(own) | R(self) |
+| Daily Attendance Register | — | CRUD | R | R | CRUD | — | — | RW(own) | — | R(own) | R(self) |
+| Gradebook (P1–P6 + Sem Exams) & Lock | — | CRUD + Lock | R | CRUD + Lock | R | — | — | RW(own) | — | R(own) | R(self) |
+| WAEC / WASSCE & LJHSCE Tracker | — | CRUD | R | CRUD (academic) | R | — | RW (exam fee) | R(own) | — | R(own) | R(self) |
+| Report Cards, Transcripts & Promotion | — | CRUD | CRUD | R | — | — | — | R(own) | — | R(own PDF) | R(self PDF) |
+| Teachers & Staff Directory | — | CRUD | R | R | R | RU | R | R (colleagues) | R | — | — |
+| Parents & Guardians Directory | — | CRUD | CRUD | — | R | — | R | R(own) | R (pickup) | RW(self profile) | — |
+| Library, Textbooks & PDF Materials | — | CRUD | R | R | R | — | — | R + Upload (own subjects) | CRUD (Lib) | R(own) | R(self) |
+| School Bus Routes | — | CRUD | R | — | — | — | — | R | CRUD (Trans) | R(own) | R(self) |
+| Announcements & Parent SMS / Wallet | — | CRUD + TopUp | CRU | R | R | CRU | TopUp + R | R (draft) | R | R (targeted) | R (targeted) |
+| AI Assist | — | R (all) | R (academic) | R (academic) | R (welfare) | — | R (finance) | R(own) | — | — | — |
+| School Settings, Sessions & Departments | — | CRUD | R | — | — | RU (sessions & departments) | RW (FX/fees) | — | — | — | — |
+| Audit Log Drawer | R (all) | R (school) | R (academic) | R (academic) | R (welfare) | R (admin) | R (finance) | — | — | — | — |
 
-*\*Online MoMo/Orange Money payment initiation for Parents is enabled in Sprint 8.*
+Instruction is the Vice Principal for Instruction. Student Affairs is the Vice Principal for Student Affairs. Administration is the Vice Principal for Administration. `RU` on the staff directory means the Vice Principal for Administration can edit a staff record and cannot create one. The principal is the only role that creates a staff account. The principal and the registrar create student and parent accounts.
+
+*\*Online MoMo/Orange Money payment initiation for parents and students is enabled in Sprint 8. Cash, bank deposits, and receipt voids stay with the business manager.*
 
 ---
 
@@ -136,13 +141,13 @@ Two required environment variables govern `core` multi-tenancy behavior in `lib_
 
 ## 4. Functional Requirements & Acceptance Criteria
 
-All acceptance criteria are uniquely numbered (`AC-01` through `AC-84`) so `docs/BACKLOG.md` stories and `master-prompts` can reference them verbatim.
+All acceptance criteria are uniquely numbered (`AC-01` through `AC-72`) so `docs/BACKLOG.md` stories and `master-prompts` can reference them verbatim.
 
 ### 4.1 Platform Authentication, Google Sign-In, Invites & RBAC
-- **AC-01 (JWT + Cookie Auth):** Users authenticate via `POST /api/<scope>/v1/auth/login/` using either email address or Liberian phone number (`+231...`) + password. The API issues a short-lived JWT access token (15 min) in the JSON body and sets an `HttpOnly`, `SameSite=Lax`, `Secure` (in prod) refresh token cookie (7 days) with refresh token rotation and blacklist on logout. The browser client is same-site with the API, sends credentials on each request, and copies the CSRF token from `GET /auth/config/` into the `X-CSRFToken` header. The access token stays in memory.
+- **AC-01 (JWT + Cookie Auth):** Users authenticate via `POST /api/<scope>/v1/auth/login/` using an email address, a Liberian phone number (`+231...`), a student ID, a staff ID, or a parent username, plus a password. The API issues a short-lived JWT access token (15 min) in the JSON body and sets an `HttpOnly`, `SameSite=Lax`, `Secure` (in prod) refresh token cookie (7 days) with refresh token rotation and blacklist on logout. The browser client is same-site with the API, sends credentials on each request, and copies the CSRF token from `GET /auth/config/` into the `X-CSRFToken` header. The access token stays in memory.
 - **AC-02 (Google Sign-In OAuth 2.0 / OIDC):** Users can sign in with Google (`POST /api/<scope>/v1/auth/google/`) by exchanging a verified Google ID token. The backend verifies token signature, issuer, audience (`GOOGLE_OAUTH_CLIENT_ID`), and `email_verified=true`, matching an existing invited/active user account by email. If `GOOGLE_OAUTH_CLIENT_ID` or `GOOGLE_OAUTH_CLIENT_SECRET` is unset, the endpoint fails closed with `503 Service Unavailable` and the UI disables/hides the Google button cleanly.
-- **AC-03 (Invite-Only Account Activation):** Staff, Parents, and Students cannot self-register. Admins (Principal/Registrar/Super Admin) issue time-limited (72h), single-use cryptographic invite tokens delivered via Email or SMS. Activating an invite sets a password (or binds Google Sign-In) and marks the account active.
-- **AC-04 (Password Reset & Session Revocation):** Users can request a password reset via Email or a Liberian phone number. A phone number that matches an active account emails the reset link to that account's email address. The response sentence is the same when no message is sent. When the SMS gateway is configured, a phone reset also sends the link by SMS, and a missing gateway does not stop the email. Completing a reset revokes all active refresh tokens for that user. A signed-in user can review the sessions listed for this browser and revoke one session without resetting the password.
+- **AC-03 (Account Creation & Invite Activation):** Staff, parents, and students cannot self-register. The principal creates a staff account. The principal or the registrar creates a student or parent account. Email and phone are optional. A student signs in with the student ID (`GI-YYYY-NNNN`). A staff member signs in with the staff ID (`STF-YYYY-NNNN`). A parent with no email and no phone receives a username the office sets. The office sets the first password, the person can sign in with it, and the next screen requires a new password before the rest of the app opens. When the account has an email, the office can still send a 72-hour single-use invite. The password chosen on that invite is not asked for again. A password chosen on an invite can also bind Google Sign-In.
+- **AC-04 (Password Reset & Session Revocation):** Users with an email or a Liberian phone can request a password reset. A phone number that matches an active account emails the reset link to that account's email address. The response sentence is the same when no message is sent. When the SMS gateway is configured, a phone reset also sends the link by SMS, and a missing gateway does not stop the email. An account with neither email nor phone is reset by a staff member: the principal can reset anyone in the school; the registrar can reset students and parents; the Vice Principal for Administration can reset teachers and support staff. The Vice Principal for Instruction and the Vice Principal for Student Affairs cannot reset passwords. Only the principal can reset a principal, a vice principal, the registrar, or the business manager. Completing a reset revokes all active refresh tokens for that user. A signed-in user can review the sessions listed for this browser and revoke one session without resetting the password.
 - **AC-05 (Strict Server-Side RBAC & Campus/Class Scoping):** Every API endpoint enforces role permissions per Section 2.2. Teachers receive only classes, students, grades, and attendance for their assigned sections; Parents receive only their linked children; Students receive only their own records. Frontend role UI hides unauthorized tabs, and direct API calls return `403 Forbidden`.
 - **AC-06 (App Scope & Tenant Isolation):** Tokens issued for `demo` carry `app_scope="demo"` and are rejected on `/api/v1/`; tokens issued for a `core` tenant carry `app_scope="core"` and `tenant_slug` and are rejected on `/api/demo/v1/` or any other tenant.
 - **AC-07 (Privacy Notice & Consent):** The login and settings views display a link to the school/platform Privacy Notice naming the configured hosting region (`HOSTING_REGION`), data controller, and guardian SMS consent rights.
@@ -156,14 +161,14 @@ All acceptance criteria are uniquely numbered (`AC-01` through `AC-84`) so `docs
 - **AC-13 (Fleet Migration Command):** Running `python manage.py migrate_all_tenants` in `per_tenant` mode applies pending Django migrations across all active tenant databases, records the applied migration hash/timestamp per tenant, and isolates errors without halting unrelated tenants.
 
 ### 4.3 Design System, Frontend Shell & Global Search
-- **AC-14 (Visual Fidelity to `template1.html`):** The React frontend implements the exact design tokens (`--bg-canvas`, `--bg-surface`, `--bg-subtle`, `--bg-modal`, `--bg-inset`, `--brand-primary`, `--text-primary`, badge tokens), light/dark `data-theme`, `data-accent` (`blue`, `slate`, `emerald`, `indigo`), `data-font` (`inter`, etc.), collapsible `.floating-sidebar`, `.floating-topbar`, `.subtab-bar` with `.tab-glide`, frosted `.crm-card` & `.btn-secondary`, and `--bg-modal` dialogs. No native `<select>` or `<input type="date">` pickers; reusable `Button`, `Card`, `Modal`, `Drawer`, `Subtabs`, `Select`, `DatePicker`, `DateTimePicker`, `Badge`, `Toast`, and `ConfirmDialog` components own all styling. Zero emojis in UI or codebase. Each workspace pane has its own address, and refreshing the app reopens that same pane. The selected Settings section, Classes subtab, and open inspector subtab are part of that address, so a refresh reopens them. Directory search, campus, division, grade, section, status, and page are part of that address, so a refresh restores them. A right-click on a directory row offers Open Inspector, Copy Record ID, and Log Quick Note.
+- **AC-14 (Visual Fidelity to `template1.html`):** The React frontend implements the exact design tokens (`--bg-canvas`, `--bg-surface`, `--bg-subtle`, `--bg-modal`, `--bg-inset`, `--brand-primary`, `--text-primary`, badge tokens), light/dark `data-theme`, `data-accent` (`blue`, `slate`, `emerald`, `indigo`), `data-font` (`inter`, etc.), collapsible `.floating-sidebar`, `.floating-topbar`, `.subtab-bar` with `.tab-glide`, frosted `.crm-card` & `.btn-secondary`, and `--bg-modal` dialogs. No native `<select>` or `<input type="date">` pickers; reusable `Button`, `Card`, `Modal`, `Drawer`, `Subtabs`, `Select`, `DatePicker`, `DateTimePicker`, `Badge`, `Toast`, and `ConfirmDialog` components own all styling. Zero emojis in UI or codebase. Each workspace pane has its own address, and refreshing the app reopens that same pane. The selected Settings section, Classes subtab, and open inspector subtab are part of that address, so a refresh reopens them. Directory search, campus, division, grade, section, status, and page are part of that address, so a refresh restores them. A right-click on a directory row offers Open Inspector, Copy Record ID, and Log Quick Note. The sign-in page uses the template's two-column layout, the in-card Sign In / Forgot Password / Accept Invite switcher, and a Show password control. The `+231` prefix appears when the identifier is a phone number. The page does not offer a 30-day remember-this-device control or an encryption footer.
 - **AC-15 (Topbar Currency Reference Toggle):** The topbar includes an `LRD` / `+ USD` toggle button that persists user preference and conditionally displays tabular USD equivalents (`≈ USD X,XXX.XX`) alongside LRD figures across Dashboard, Students, and Fees screens using the school's active exchange rate.
 - **AC-16 (Global Search):** Typing in the topbar search input (shortcut `/` or `Cmd/Ctrl+K`) queries students, guardians, LRD receipts, classes, teachers, and library books (filtered by user role) and opens the matching inspector drawer or navigates directly to the target pane.
 - **AC-17 (Empty & Error States):** Every wired screen uses `/api/demo/v1/` (never falling back to fixture data on empty or failed responses) and renders clean template empty lines (`text-xs text-sub`) and actionable error banners.
 
 ### 4.4 Multi-Campus School Setup & Settings
 - **AC-18 (School & Multi-Campus Profile):** Principal can configure School Name (e.g., `Gojo Institute`), MoE Registration Code, Academic Year (`2026/2027`), Active Marking Period (`Period 1`–`Period 6`), and manage multiple Campuses (e.g., `Sinkor Main Campus`, `Paynesville Campus`, address, catchment zone, grades served, campus lead).
-- **AC-19 (Configurable Academic & Currency Rules):** Principal/Bursar can configure the school's LRD-to-USD reference exchange rate (e.g., `1 USD = 192 LRD`), passing grade threshold (default `70%`), marking period vs. semester exam weighting (default `60%` marking periods / `40%` semester exam, or standard Liberian `(P1+P2+P3)/3 * 0.5 + SemExam * 0.5` — configurable formula weights summing to 100%), and honor roll threshold (default `85%`).
+- **AC-19 (Configurable Academic & Currency Rules):** Principal/Business Manager can configure the school's LRD-to-USD reference exchange rate (e.g., `1 USD = 192 LRD`), passing grade threshold (default `70%`), marking period vs. semester exam weighting (default `60%` marking periods / `40%` semester exam, or standard Liberian `(P1+P2+P3)/3 * 0.5 + SemExam * 0.5` — configurable formula weights summing to 100%), and honor roll threshold (default `85%`).
 - **AC-20 (Notification & Integration Status Panel):** Settings displays live configuration health (configured vs. unconfigured/disabled) for Email SMTP, SMS Gateway + Sender ID (e.g., `GOJOINST`), WhatsApp Business API, Google Sign-In, AI Assist, and Mobile Money providers without ever exposing raw secrets to the browser.
 
 ### 4.5 Principal Dashboard & Analytics
@@ -204,7 +209,7 @@ All acceptance criteria are uniquely numbered (`AC-01` through `AC-84`) so `docs
   - `Yearly Subject Average` (`(Sem 1 Avg + Sem 2 Avg) / 2`)
   - `Student Overall Average`, `Class Rank`, and `Status` (`Honor Roll` >= honor threshold, `Pass` >= 70%, `Fail` < 70%).
 - **AC-39 (Period Locking & Grade Audit):** Principal/Registrar can lock a marking period or semester once report cards are finalized. Locked scores cannot be edited by teachers without an admin unlock, and every score modification records old value, new value, actor, and timestamp in the Audit Log.
-- **AC-40 (WAEC / WASSCE & Grade 9 LJHSCE Readiness Tracker):** Dedicated `WAEC / WASSCE Tracker` subtab listing all Grade 9 (LJHSCE) and Grade 12 (WASSCE) candidates with WAEC candidate number, registered subjects, practical lab completion, mock exam average, WAEC exam fee payment status (synced with Fees), and overall readiness badge (`Ready`, `Fee Pending`, `At Risk`). The bursar opens Grades & WAEC on this subtab, can update exam-fee status, and does not see the gradebook.
+- **AC-40 (WAEC / WASSCE & Grade 9 LJHSCE Readiness Tracker):** Dedicated `WAEC / WASSCE Tracker` subtab listing all Grade 9 (LJHSCE) and Grade 12 (WASSCE) candidates with WAEC candidate number, registered subjects, practical lab completion, mock exam average, WAEC exam fee payment status (synced with Fees), and overall readiness badge (`Ready`, `Fee Pending`, `At Risk`). The business manager opens Grades & WAEC on this subtab, can update exam-fee status, and does not see the gradebook. The Vice Principal for Instruction can update the academic readiness fields.
 - **AC-41 (Printable PDF Report Cards, Grade Sheets & Senior High Transcripts):** Generates branded, downloadable PDF documents (stored in S3/R2 or streamed on demand) for:
   - Individual Period / Semester / Annual Liberian Report Cards (with Principal/Homeroom signature blocks, attendance summary, conduct remarks, and grading legend).
   - Bulk class report card ZIP/PDF generation via Celery background job.
@@ -213,19 +218,19 @@ All acceptance criteria are uniquely numbered (`AC-01` through `AC-84`) so `docs
 - **AC-42 (Automated Year-End Promotion / Retention Workflow):** At the end of an academic year, Registrar/Principal runs a Promotion Preview that classifies each student (`Promoted`, `Probation / Summer School`, `Retained`, `Graduated` for Grade 12) based on configurable pass rules (default: Yearly Average >= 70% and core Math/English pass), supports manual Principal overrides with written reason, and executes batch enrollment into the next Academic Year's grade levels.
 
 ### 4.11 Tuition, Dual-Currency LRD/USD Fees, Receipts & Exam Clearance
-- **AC-43 (Itemized Fee Schedule):** Bursar/Principal configures annual/term fee schedules per Division and Campus broken down by line item: `Tuition`, `Registration & ID`, `Uniform & Books`, `WAEC / Exam Fee`, and `PTA / Activity Fee`, priced in LRD (with optional USD equivalent).
+- **AC-43 (Itemized Fee Schedule):** Business Manager/Principal configures annual/term fee schedules per Division, Campus, and session (Morning or Evening) broken down by line item: `Tuition`, `Registration & ID`, `Uniform & Books`, `WAEC / Exam Fee`, and `PTA / Activity Fee`, priced in LRD (with optional USD equivalent). Morning and Evening store their own amounts for the same lines.
 - **AC-44 (Student Invoices & Partial Payments):** Each student has itemized invoices per academic year/semester tracking `Total LRD`, `Paid LRD`, `Balance LRD`, `Payment Progress %`, and `Status` (`Paid`, `Partial`, `Overdue`, `Waived`). Supports discounts/scholarships with reason notes.
-- **AC-45 (Dual-Currency Payment Recording & Receipts):** Bursar records payments in either **LRD** or **USD** via `Cash`, `Bank Deposit Slip` (bank name + slip number), `Lonestar Cell MTN MoMo` (transaction ID), or `Orange Money Liberia` (transaction ID). If tendered in USD, the backend converts to LRD using the active (or explicitly overridden) exchange rate and stores `tendered_currency`, `tendered_amount`, `fx_rate_lrd_per_usd`, and `settled_amount_lrd` immutably. Generates sequential receipt IDs (e.g., `RCP-2026-00901`) and printable PDF receipts.
-- **AC-46 (Destructive Receipt Voiding):** Receipts can never be hard-deleted. Voiding a receipt requires Bursar/Principal confirmation modal (`destructive: true`) and a mandatory reason, marks the receipt `VOIDED`, reverses the ledger balance cleanly, and writes a high-priority Audit Log entry.
-- **AC-47 (Exam Clearance Engine):** Automatically evaluates each student's `Exam Clearance` status (`Cleared`, `Conditional`, `Hold`) against configurable payment progress thresholds per marking period/semester (e.g., >= 50% paid for Sem 1 Exams, 100% paid for Sem 2/Final Exams), while allowing Bursar/Principal to issue a time-bound `Manual Clearance Override` (e.g., approved payment plan) with audit trail.
-- **AC-48 (Live MTN MoMo & Orange Money Webhooks — Sprint 8):** Pluggable payment gateway adapters for Lonestar Cell MTN MoMo Collection API and Orange Money Liberia Web Payment API. Parents/Bursars can initiate a mobile money collection request; signed/verified webhook callbacks automatically create a confirmed payment receipt, update invoice balance & exam clearance, and send an SMS receipt. Missing API keys fail closed (`503`) with zero mock bypass.
+- **AC-45 (Dual-Currency Payment Recording & Receipts):** The business manager records payments in either **LRD** or **USD** via `Cash`, `Bank Deposit Slip` (bank name + slip number), `Lonestar Cell MTN MoMo` (transaction ID), or `Orange Money Liberia` (transaction ID). If tendered in USD, the backend converts to LRD using the active (or explicitly overridden) exchange rate and stores `tendered_currency`, `tendered_amount`, `fx_rate_lrd_per_usd`, and `settled_amount_lrd` immutably. Generates sequential receipt IDs (e.g., `RCP-2026-00901`) and printable PDF receipts.
+- **AC-46 (Destructive Receipt Voiding):** Receipts can never be hard-deleted. Voiding a receipt requires Business Manager/Principal confirmation modal (`destructive: true`) and a mandatory reason, marks the receipt `VOIDED`, reverses the ledger balance cleanly, and writes a high-priority Audit Log entry.
+- **AC-47 (Exam Clearance Engine):** Automatically evaluates each student's `Exam Clearance` status (`Cleared`, `Conditional`, `Hold`) against configurable payment progress thresholds per marking period/semester (e.g., >= 50% paid for Sem 1 Exams, 100% paid for Sem 2/Final Exams), while allowing the Business Manager/Principal to issue a time-bound `Manual Clearance Override` (e.g., approved payment plan) with audit trail.
+- **AC-48 (Live MTN MoMo & Orange Money Webhooks — Sprint 8):** Pluggable payment gateway adapters for Lonestar Cell MTN MoMo Collection API and Orange Money Liberia Web Payment API. Parents, students, and business managers can initiate a mobile money collection request; signed/verified webhook callbacks automatically create a confirmed payment receipt, update invoice balance & exam clearance, and send an SMS receipt. Missing API keys fail closed (`503`) with zero mock bypass.
 
 ### 4.12 Teachers/Staff & Parents/Guardians Directories
 - **AC-49 (Teachers & Staff Directory + Inspector):** Manage staff profiles (full name, staff ID, role, campus, qualifications, `+231` phone, email, assigned subjects/homerooms, employment status) with inspector drawer editing, invite dispatch, and soft-deactivation (preserving historical grade/attendance attribution).
 - **AC-50 (Parents & Guardians Directory + Inspector):** Manage guardian profiles (full name, relationship, `+231` phone, WhatsApp number, email, residential zone, occupation, `sms_consent` opt-in/opt-out flag, linked children, portal account status). One guardian can link to multiple siblings across divisions, with consolidated family balance visibility. A linked child in the guardian inspector opens that student's inspector.
 
 ### 4.13 Library & Textbooks
-- **AC-51 (Book & Textbook Catalog):** Librarian/Principal manages catalog records (ISBN/code, title, author, subject/grade level, campus, total copies, available copies, shelf location).
+- **AC-51 (Book & Textbook Catalog):** Librarian/Principal manages catalog records (ISBN/code, title, author, subject/grade level, campus, total copies, available copies, shelf location). The same catalog holds PDF materials. A teacher uploads a PDF for a subject they teach. The librarian and the principal can upload any PDF. A student can view and download a PDF that matches their grade and, from Grade 10, their department.
 - **AC-52 (Issue, Return & Overdue Tracking):** Issue copies to Students or Teachers with a due date; decrement/increment available copies transactionally (preventing issuance when `available_copies == 0`); flag overdue items and surface them in the Student Inspector and Student Portal.
 
 ### 4.14 School Bus Routes (Transport)
@@ -239,7 +244,7 @@ All acceptance criteria are uniquely numbered (`AC-01` through `AC-84`) so `docs
   - **SMS** (Africa's Talking or Twilio with school Sender ID e.g. `GOJOINST`, respecting guardian `sms_consent`)
   - **WhatsApp Business Cloud API** (template notifications)
   All providers fail closed when environment credentials are absent, recording delivery status (`QUEUED`, `SENT`, `DELIVERED`, `FAILED`, `UNCONFIGURED`) in a `NotificationLog`.
-- **AC-57 (School SMS Wallet & Top-Up Ledger):** Tracks each school's SMS credit balance in LRD (displayed in the sidebar footer and Announcements pane), deducts estimated/actual per-SMS cost on broadcast dispatch, blocks SMS sends when balance is insufficient (unless overridden by platform credit), and supports Bursar/Principal top-up logging with wallet ledger history.
+- **AC-57 (School SMS Wallet & Top-Up Ledger):** Tracks each school's SMS credit balance in LRD (displayed in the sidebar footer and Announcements pane), deducts estimated/actual per-SMS cost on broadcast dispatch, blocks SMS sends when balance is insufficient (unless overridden by platform credit), and supports Business Manager/Principal top-up logging with wallet ledger history.
 
 ### 4.16 Parent/Guardian Portal & Student Portal
 - **AC-58 (Parent/Guardian Portal):** Authenticated guardians see a streamlined portal scoped strictly to their linked children (with child switcher for families with multiple children):
@@ -248,12 +253,14 @@ All acceptance criteria are uniquely numbered (`AC-01` through `AC-84`) so `docs
   - WAEC readiness status (for Grade 9 / Grade 12 children)
   - LRD/USD fee invoices, payment receipts (PDF), Exam Clearance badge, and (Sprint 8) Pay via MTN MoMo / Orange Money
   - School announcements & SMS/WhatsApp consent toggle
-  - Submit/track Parent Inquiries (billing, welfare, academic) directed to Principal/Registrar/Bursar.
-- **AC-59 (Student Portal):** Authenticated students see a read-only portal scoped strictly to themselves:
-  - Weekly 8-period class timetable
+  - Submit/track Parent Inquiries (billing, welfare, academic) directed to Principal/Registrar/Business Manager.
+- **AC-59 (Student Portal):** Authenticated students see a portal scoped strictly to themselves:
+  - Weekly 8-period class timetable for their morning or evening session
   - Attendance record
   - Period/Semester grades & downloadable PDF Report Cards (once published)
   - Borrowed library books & due dates
+  - PDF materials for their grade and department, available to view and download
+  - Their own LRD/USD invoices, receipts, and Exam Clearance, and (Sprint 8) Pay via MTN MoMo / Orange Money
   - Assigned school bus route & stops
   - School announcements.
 
@@ -279,6 +286,11 @@ All acceptance criteria are uniquely numbered (`AC-01` through `AC-84`) so `docs
 - **AC-69 (Platform Super Admin Console API):** Super Admins can create/onboard new schools (setting slug, name, counties/campuses, initial Principal invite, currency default, and DB alias), suspend/reactivate schools, view per-tenant storage/DB migration status, inspect global notification delivery health, and trigger manual tenant DB migrations.
 
 ---
+
+### 4.20 Sessions, Departments & Sign-in
+- **AC-70 (Morning and Evening Sessions):** Each class is Morning or Evening. Both sessions share the campus and the grade ladder. Evening periods are timed from about 5pm. A student's session is the session of their class.
+- **AC-71 (Senior High Departments):** Grade 10–12 students and their classes belong to one department. The seeded departments are General Science, General Arts, Business, Technical & Vocational, Home Economics, Agriculture, and Visual Arts. A school can rename or add a department. A class is named with its grade, section, and department, such as Grade 11A · General Science. Nursery through Grade 9 have no department.
+- **AC-72 (Sign-in Screen):** The sign-in page follows the template's two-column layout and in-card Sign In / Forgot Password / Accept Invite switcher, including Show password. The `+231` prefix is shown only when the identifier is a phone number.
 
 ## 5. Data Model & Domain Architecture Overview
 
@@ -347,3 +359,4 @@ Per project structure rules:
 | **Scalability** | Stateless Django API workers behind Gunicorn/Uvicorn; Redis + Celery worker pool for bulk PDF report cards, SMS/WhatsApp blasts, and `per_tenant` DB provisioning. |
 | **Accessibility & UX** | Keyboard-navigable modals/drawers/dropdowns (`Escape` closes top overlay), high contrast in both light and dark modes, `tabular-nums` (`num-tabular`) on all LRD/USD amounts, counts, and averages, timestamps and dates displayed in `Africa/Monrovia`, responsive mobile layout for teachers taking attendance on phones/tablets. |
 | **Observability** | Structured JSON logging (request ID, tenant slug, user ID, latency), `/api/health/` (liveness) and `/api/ready/` (PostgreSQL + Redis readiness), Sentry-compatible error reporting hook (fail-closed when DSN unset). |
+| **Demo Seed & Manual Testing** | Every sprint that adds Gojo (`demo`) school-domain features or tables includes an idempotent `seed_gojo_demo` (and related backfill) update so a fresh local database shows realistic, non-empty rows for those features. Wired screens never fall back to frontend fixture numbers on empty or failed API responses (AC-17); seed populates the PostgreSQL data the API returns. Finance, admissions, library, WAEC candidate, and audit rows used by the Principal Dashboard and Global Search are seeded with the same models later panes write against. |

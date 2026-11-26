@@ -2,6 +2,7 @@
 
 **Platform:** Liberian School Management System — Gojo School (`demo`) & General Multi-Tenant SMS (`core`)
 **Story Ordering:** Execute strictly in heading order (`S1.1`, `S1.2`, ..., `S9.4`). Compatible with `.agent/skills/master-prompts/SKILL.md`.
+**Seed Rule:** Every sprint that adds Gojo features or tables ends with an idempotent `seed_gojo_demo` update covering those rows. A story that introduces tables or dashboard-visible fields is not done until seed creates enough data for manual browser testing. Later stories that already have those tables add panes, writes, and recalculation on them, and still seed any new rows they introduce.
 **Companion Documents:** `docs/PRD.md`, `docs/SCOPE.md`
 
 ---
@@ -183,17 +184,50 @@
 - **PRD Acceptance:** AC-16, AC-21, AC-22, AC-23, AC-24, AC-25
 - **SCOPE:** Milestone M3
 - **Deliverables:**
-  - `demo/service/dashboard_service.py` & `GET /api/demo/v1/dashboard/`: Returns role-scoped KPIs (active enrollment, today's attendance %, tuition collected & outstanding LRD/USD, open admissions, WAEC ready count), combo chart series (`sem1`, `all` P1–P6, `waec`), cashflow totals (`week`, `month`, `term`) by payment method, actionable Principal alerts (uncovered bell slots, WAEC unpaid fees, clearance holds), catchment zone distribution, and latest audit headline.
-  - `GET /api/demo/v1/search/?q=...`: Role-scoped PostgreSQL search across students, guardians, receipts, classes, staff, and library books.
+  - Domain models for dashboard and search reads: `StudentInvoice`, `PaymentReceipt`, `ExamClearance`, `AdmissionApplicant`, `LibraryBook`, `WaecCandidate` in `demo`, plus `core.AuditEvent` and a write helper. Fees, Admissions, Library, Grades tracker panes, voids, and the audit drawer stay later.
+  - `demo/service/dashboard_service.py` & `GET /api/demo/v1/dashboard/`: Returns role-scoped KPIs (active enrollment, today's attendance %, tuition collected & outstanding LRD/USD, open admissions, WAEC ready count), combo chart series (`sem1`, `all` P1–P6, `waec`), cashflow totals (`week`, `month`, `term`) by payment method, actionable Principal alerts (uncovered bell slots, WAEC unpaid fees, missing documents, clearance holds), catchment zone distribution, and latest audit headline. Teacher and support staff do not see finance blocks.
+  - `GET /api/demo/v1/search/?q=...`: Role-scoped PostgreSQL search across students, guardians, receipts, classes, staff, and library books. Receipt hits open `/fees`, book hits `/library`, applicant hits `/admissions` (panes may still be unwired).
+  - Student directory gains a `catchment` query param; student and guardian payloads return live invoice balance and exam clearance.
   - Wire `DashboardScreen` (KPI cards, interactive combo chart with `Sem 1 / P1–P6 / WAEC` subtabs, LRD collections card with `Week / Month / Term` subtabs, Principal action items card, interactive Greater Monrovia catchment zone breakdown, recent student watch table, audit ticker) and topbar `GlobalSearch` popover (`/` and `Cmd/Ctrl+K`).
-  - Directory search, campus, division, grade, section, status, and page are part of the pane address, so a refresh restores them.
-  - A right-click on a student, staff, or guardian row offers Open Inspector, Copy Record ID, and Log Quick Note.
+  - Directory search, campus, division, grade, section, status, catchment, and page are part of the pane address, so a refresh restores them.
+  - A right-click on a student, staff, or guardian row offers Open Inspector and Copy Record ID. Log Quick Note is student-only and persists as a homeroom conduct note.
   - A linked child in the guardian inspector opens that student's inspector.
+  - Extend `seed_gojo_demo` so catchment zones, today's locked attendance (one homeroom per campus), an uncovered bell slot, invoices/receipts/clearance, WAEC candidates for every active Grade 9 and Grade 12 student, a small set of applicants and library books, and a few audit lines exist for manual testing.
 - **Reviewer Checks:**
-  - Dashboard renders 100% live database metrics (zero hardcoded fixture numbers) and reacts to the `LRD + USD` topbar toggle.
+  - After `seed_gojo_demo`, Dashboard renders 100% live database metrics (zero hardcoded fixture numbers) and reacts to the `LRD + USD` topbar toggle.
   - A refresh keeps the directory filters and page, the row menu copies the record id, and a linked child opens that student.
   - Switching `Sem 1` / `P1–P6` / `WAEC` and `Week` / `Month` / `Term` subtabs updates charts cleanly.
-  - Global Search respects RBAC (e.g., Teacher never sees Bursar receipt totals or other classes' students).
+  - Global Search respects RBAC (e.g., Teacher never sees Business Manager receipt totals or other classes' students).
+
+### S3.3 — Business Manager, Vice Principals, Departments & Sessions (`demo`)
+- **Goal:** Rename the finance role to Business Manager, add the three Liberian vice-principal roles, add senior-high departments, and mark each class as Morning or Evening.
+- **Repos:** Backend (`demo`), Frontend
+- **PRD Acceptance:** AC-70, AC-71, AC-05
+- **SCOPE:** Milestone M3
+- **Deliverables:**
+  - Rename the stored `bursar` role to `business_manager`, including seed accounts and existing tokens. The visible title is Business Manager.
+  - Add `vice_principal_instruction`, `vice_principal_student_affairs`, and `vice_principal_administration` with the permission split in the persona matrix. The registrar remains the records office. The Vice Principal for Administration can edit staff records and cannot create a staff account.
+  - Seed departments General Science, General Arts, Business, Technical & Vocational, Home Economics, Agriculture, and Visual Arts. A school can rename or add one. Grade 10–12 students and classes have one department. A class is shown as its grade, section, and department.
+  - Each class is Morning or Evening. Evening periods are timed from about 5pm. A student's session is the session of their class.
+- **Reviewer Checks:**
+  - A former bursar token signs in as Business Manager and keeps finance permissions.
+  - The Vice Principal for Instruction can edit a timetable and cannot void a receipt.
+  - A Grade 9 class has no department. A Grade 11A General Science class stores that department and the Evening session.
+
+### S3.4 — Direct Accounts, ID Sign-in & Sign-in Screen (`demo` + `core`)
+- **Goal:** Let the office create a staff, student, or parent account without an email, sign in with a student ID, staff ID, or parent username, and rebuild the sign-in page to the template.
+- **Repos:** Backend (`core`, `demo`), Frontend
+- **PRD Acceptance:** AC-01, AC-03, AC-04, AC-72
+- **SCOPE:** Milestone M3
+- **Deliverables:**
+  - Email and phone are optional. The principal creates a staff account. The principal or the registrar creates a student or parent account. The office sets the first password. The first sign-in must change that password before any other page opens. An account with an email can still receive an invite, and a password chosen on that invite is not changed again.
+  - A student signs in with the student ID (`GI-YYYY-NNNN`). A staff member signs in with the staff ID (`STF-YYYY-NNNN`). A parent with no email and no phone signs in with a username the office sets. Email and phone still sign in when they are present.
+  - The principal can reset any school password. The registrar can reset students and parents. The Vice Principal for Administration can reset teachers and support staff. Instruction and Student Affairs cannot reset passwords. Only the principal can reset a principal, a vice principal, the registrar, or the business manager.
+  - The sign-in page uses the template's two-column layout, the in-card Sign In / Forgot Password / Accept Invite switcher, and Show password. The `+231` prefix appears only when the identifier is a phone number.
+- **Reviewer Checks:**
+  - A student with no email and no phone signs in with the student ID, is forced to choose a new password, and then reaches the app.
+  - The registrar receives `403` when creating a staff account.
+  - The Vice Principal for Student Affairs receives `403` when resetting a password.
 
 ---
 
@@ -220,13 +254,13 @@
 - **PRD Acceptance:** AC-40
 - **SCOPE:** Milestone M4
 - **Deliverables:**
-  - `demo/models/waec.py`: `WaecCandidate` (student, academic_year, exam_level [`LJHSCE_G9`, `WASSCE_G12`], candidate_number, registered_subjects JSON, lab_practical_complete, mock_avg, exam_fee_status [`Paid`, `Unpaid`, `Partial`], readiness_status [`Ready`, `Fee Pending`, `At Risk`], notes).
+  - `WaecCandidate` already exists from the Principal Dashboard work. Extend it with any tracker-only fields still missing, recalculate `readiness_status` on fee/mock/lab edits, and keep seed in sync.
   - Endpoints: `/api/demo/v1/waec/candidates/` (list, filter by campus/exam level/readiness, create/update, bulk sync from Grade 9 & Grade 12 rosters).
-  - Wire `WAEC / WASSCE Tracker` subtab in `GradesScreen` with readiness KPIs, candidate table, candidate detail modal, and direct deep-link from Principal Dashboard WAEC compliance alerts. The bursar's Grades & WAEC item opens on this subtab. The gradebook subtab is hidden for the bursar, and exam-fee status remains editable there.
+  - Wire `WAEC / WASSCE Tracker` subtab in `GradesScreen` with readiness KPIs, candidate table, candidate detail modal, and direct deep-link from Principal Dashboard WAEC compliance alerts. The business manager's Grades & WAEC item opens on this subtab. The gradebook subtab is hidden for the business manager, and exam-fee status remains editable there. The Vice Principal for Instruction can update the academic readiness fields.
 - **Reviewer Checks:**
   - Clicking `Inspect WAEC` on the Principal Dashboard opens `Grades -> WAEC / WASSCE Tracker` filtered to candidates needing attention.
   - Updating a candidate's WAEC fee status or mock exam average automatically recalculates `readiness_status`.
-  - A bursar can update exam-fee status on the tracker and cannot edit gradebook scores.
+  - A business manager can update exam-fee status on the tracker and cannot edit gradebook scores.
 
 ### S4.3 — Printable PDF Report Cards, Bulk Class Export & Senior High Transcripts (`demo`)
 - **Goal:** Build server-side branded PDF generation (WeasyPrint/ReportLab) for Liberian Period/Semester/Annual Report Cards, Senior High Cumulative Transcripts (Grades 10–12), Class Grade Sheets (PDF/CSV), and Celery-backed bulk class ZIP generation stored on S3/R2.
@@ -264,7 +298,7 @@
 - **PRD Acceptance:** AC-29, AC-30, AC-31
 - **SCOPE:** Milestone M5
 - **Deliverables:**
-  - `demo/models/admissions.py`: `AdmissionApplicant` (full_name, DOB, gender, target_campus, target_grade, previous_school, guardian_name, guardian_phone, stage, placement_test_score, notes, converted_student FK).
+  - `AdmissionApplicant` already exists from the Principal Dashboard work. Add stages, convert flow, and seed any new applicant rows the pane needs.
   - `demo/service/admissions_service.py`: Atomic `convert_applicant_to_student` transaction creating/linking Guardian, creating Student (`GI-YYYY-NNNN`), assigning Classroom, generating annual Fee Invoice, and writing Audit Log.
   - Endpoints: `/api/demo/v1/admissions/` (CRUD + `POST .../stage/` + `POST .../enroll/`).
   - Wire `AdmissionsScreen` with `Board` (5-column Kanban) and `Table` subtabs, search, `+ New Applicant` modal, applicant inspector drawer, and one-click `Enroll Applicant` flow.
@@ -273,33 +307,35 @@
   - Switching between Kanban Board and Table reflects the exact same live state.
 
 ### S5.2 — Tuition, Dual-Currency LRD/USD Fees, Receipts, Voids & Exam Clearance (`demo`)
-- **Goal:** Build the Bursar finance engine: itemized Fee Schedules, Student Invoices, LRD & USD payment recording with immutable FX snapshots, sequential PDF Receipts, destructive Receipt Voiding, and automatic/overridable Exam Clearance, wiring the `Tuition & LRD Fees` screen.
+- **Goal:** Build the Business Manager finance engine: itemized Fee Schedules with separate Morning and Evening amounts, Student Invoices, LRD & USD payment recording with immutable FX snapshots, sequential PDF Receipts, destructive Receipt Voiding, and automatic/overridable Exam Clearance, wiring the `Tuition & LRD Fees` screen.
 - **Repos:** Backend (`demo`), Frontend
 - **PRD Acceptance:** AC-43, AC-44, AC-45, AC-46, AC-47
 - **SCOPE:** Milestone M5
 - **Deliverables:**
-  - `demo/models/finance.py`: `FeeSchedule` (academic_year, campus, division, tuition_lrd, registration_id_lrd, uniform_books_lrd, waec_pta_lrd), `StudentInvoice` (invoice_number, student, academic_year, itemized JSON/lines, total_lrd, discount_lrd, paid_lrd, balance_lrd, status, fx_rate_snapshot), `PaymentReceipt` (receipt_number `RCP-YYYY-NNNNN`, invoice, method [`Cash`, `Bank Deposit`, `Lonestar MTN MoMo`, `Orange Money`], reference_number, tendered_currency [`LRD`, `USD`], tendered_amount, fx_rate_lrd_per_usd, settled_amount_lrd, status [`CONFIRMED`, `VOIDED`], void_reason, voided_by), `ExamClearance` (student, marking_period, status [`Cleared`, `Conditional`, `Hold`], is_manual_override, override_reason, expires_at).
+  - `StudentInvoice`, `PaymentReceipt`, and `ExamClearance` already exist from the Principal Dashboard work. Add `FeeSchedule` (academic_year, campus, division, session [`Morning`, `Evening`], tuition_lrd, registration_id_lrd, uniform_books_lrd, waec_pta_lrd) and any void/override fields still missing; keep seed covering Morning and Evening amounts.
   - `demo/service/finance_service.py`: Atomic ledger updates with `select_for_update()`, Exam Clearance auto-recalculation, WAEC exam fee status sync, and PDF receipt generator (`GET /api/demo/v1/fees/receipts/<id>.pdf`).
   - Endpoints: `/api/demo/v1/fees/schedules/`, `/fees/invoices/`, `/fees/payments/`, `/fees/payments/<id>/void/`, `/fees/clearance/override/`.
   - Wire `FeesScreen` with `Student Invoices`, `Fee Schedule`, and `Payment Ledger` subtabs, summary stat cards, `Record Payment` modal (with LRD/USD currency toggle & live conversion preview), destructive `Void Receipt` confirm modal, and printable PDF receipt button.
 - **Reviewer Checks:**
   - Recording a `USD 100.00` payment at `1 USD = 192 LRD` settles `LRD 19,200.00` and preserves the snapshot even if the school later changes the FX rate to `195`.
   - Voiding a receipt reverses `paid_lrd` and `balance_lrd`, re-evaluates `ExamClearance`, and logs a high-priority Audit event.
-  - Non-Bursar/Principal roles cannot record or void payments (`403`).
+  - An evening class is invoiced from the Evening amounts. The same fee lines can be cheaper in the evening.
+  - Roles other than the business manager and the principal cannot record or void payments (`403`).
 
 ### S5.3 — Library & Textbooks (`demo`)
-- **Goal:** Implement the school Library & Textbook catalog, transactional copy issuance/return, and overdue tracking, wiring the `Library & Textbooks` screen.
+- **Goal:** Implement the school Library & Textbook catalog, PDF materials teachers and students can open, transactional copy issuance/return, and overdue tracking, wiring the `Library & Textbooks` screen.
 - **Repos:** Backend (`demo`), Frontend
 - **PRD Acceptance:** AC-51, AC-52
 - **SCOPE:** Milestone M5
 - **Deliverables:**
-  - `demo/models/library.py`: `LibraryBook` (campus, code/isbn, title, author, subject, grade_level, total_copies, available_copies, shelf_location), `LibraryLoan` (book, borrower_student, borrower_staff, issued_by, issued_at, due_date, returned_at, status [`ISSUED`, `RETURNED`, `OVERDUE`]).
+  - `LibraryBook` already exists from the Principal Dashboard work. Add `LibraryLoan` (book, borrower_student, borrower_staff, issued_by, issued_at, due_date, returned_at, status [`ISSUED`, `RETURNED`, `OVERDUE`]) and `LibraryMaterial` (title, subject, grade_level, department, pdf file, uploaded_by); keep book seed in sync.
   - Atomic issue/return service locking the book row to guarantee `0 <= available_copies <= total_copies`.
-  - Endpoints: `/api/demo/v1/library/books/`, `/library/loans/`, `POST /library/loans/<id>/return/`.
-  - Wire `LibraryScreen` with catalog search, KPI summary cards, quick issue/return controls, `+ Add Book` modal, and overdue filter.
+  - Endpoints: `/api/demo/v1/library/books/`, `/library/loans/`, `POST /library/loans/<id>/return/`, `/library/materials/`. A teacher uploads a PDF only for a subject they teach. The librarian and the principal can upload any. A student can view and download a file that matches their grade and, from Grade 10, their department.
+  - Wire `LibraryScreen` with catalog search, KPI summary cards, quick issue/return controls, `+ Add Book` modal, a PDF materials list with view and download, and overdue filter.
 - **Reviewer Checks:**
   - Issuing the last available copy sets `available_copies = 0`; a subsequent concurrent issue attempt fails cleanly (`400`).
   - Returning a copy increments `available_copies` and updates the loan status to `RETURNED`.
+  - A teacher can upload a PDF for an assigned subject. A student in another grade cannot download it (`403`).
 
 ### S5.4 — School Bus Routes (`demo`)
 - **Goal:** Implement campus School Bus Routes, ordered stops, vehicle/driver details, and student route assignments, wiring the `School Bus Routes` screen.
@@ -344,7 +380,7 @@
   - Wire Dashboard AI bar and `AiAssistModal` in Frontend with graceful "AI Assist not configured" banner when `503` is returned.
 - **Reviewer Checks:**
   - With `AI_API_KEY` unset, `/api/demo/v1/ai/assist/` returns `503` and UI renders a non-crashing configuration notice.
-  - Teacher AI queries receive only their own assigned classes' summary context — never school-wide bursar totals.
+  - Teacher AI queries receive only their own assigned classes' summary context — never school-wide business-manager totals.
 
 ---
 
@@ -356,8 +392,8 @@
 - **PRD Acceptance:** AC-62
 - **SCOPE:** Milestone M6
 - **Deliverables:**
-  - `core/service/audit_service.py`: Centralized `write_audit_event(...)` helper verified across Auth, Grades, Grade Locks, Finance Payments/Voids, Exam Clearance Overrides, Admissions Conversions, Attendance, Settings, and AI Assist. Failed sign-ins and tenant-mismatch events go through `write_audit_event`.
-  - `GET /api/demo/v1/audit-logs/` (paginated, filterable by `actor`, `module`, `entity_type`, `date_from`, `date_to`, strictly role-scoped: Principal sees all, Registrar academic, Bursar finance).
+  - `AuditEvent` and `write_audit_event` already exist from the Principal Dashboard work. Extend the helper across Auth, Grades, Grade Locks, Finance Payments/Voids, Exam Clearance Overrides, Admissions Conversions, Attendance, Settings, and AI Assist. Failed sign-ins and tenant-mismatch events go through `write_audit_event`.
+  - `GET /api/demo/v1/audit-logs/` (paginated, filterable by `actor`, `module`, `entity_type`, `date_from`, `date_to`, strictly role-scoped: Principal sees all, Registrar academic, Business Manager finance).
   - Wire `AuditDrawer` (`36rem` sheet) and live dashboard audit headline ticker.
 - **Reviewer Checks:**
   - Voiding a receipt, unlocking a grade period, and changing a score each appear immediately in the Audit Drawer with before/after diff values.
@@ -377,15 +413,16 @@
   - Parent can download their own child's PDF report card and fee receipt and toggle SMS consent.
 
 ### S6.3 — Student Portal (`demo` + Frontend)
-- **Goal:** Build the dedicated Student self-service portal scoped strictly to the authenticated student's own timetable, attendance, published grades/report cards, library loans, bus route, and school announcements.
+- **Goal:** Build the dedicated Student self-service portal scoped strictly to the authenticated student's own timetable, attendance, published grades/report cards, library loans, PDF materials, fee invoices, bus route, and school announcements.
 - **Repos:** Backend (`demo`), Frontend
 - **PRD Acceptance:** AC-05, AC-59
 - **SCOPE:** Milestone M6
 - **Deliverables:**
-  - Portal APIs: `GET /api/demo/v1/portal/student/me/` (overview, timetable, attendance, published grades, WAEC readiness if Grade 9/12, active library loans, assigned bus route & stops, announcements) and PDF report card download (only for published/locked periods).
-  - Frontend `StudentPortalLayout` displaying weekly 8-period timetable, attendance summary, grades & downloadable report cards, borrowed books with due dates, bus route card, and announcements.
+  - Portal APIs: `GET /api/demo/v1/portal/student/me/` (overview, timetable, attendance, published grades, WAEC readiness if Grade 9/12, active library loans, PDF materials for the student's grade and department, invoices, receipts, exam clearance, assigned bus route & stops, announcements) and PDF report card download (only for published/locked periods).
+  - Frontend `StudentPortalLayout` displaying weekly 8-period timetable, attendance summary, grades & downloadable report cards, borrowed books with due dates, PDF materials with view and download, a fees card, bus route card, and announcements.
 - **Reviewer Checks:**
   - Student cannot view unpublished/draft grades or access any staff/parent/other-student endpoints (`403`).
+  - A student sees their own invoice balance and cannot void a receipt.
   - Mobile browser viewport renders timetable and grades cleanly without horizontal breakage.
 
 ### S6.4 — Delta Sync API Support & PWA Service Worker Setup
@@ -465,7 +502,7 @@
 ## Sprint 8 — Live Liberian Mobile Money Gateways & Bulk Operations (`demo` + `core`)
 
 ### S8.1 — Live Lonestar Cell MTN MoMo Collection API & Verified Webhooks
-- **Goal:** Build the fail-closed Lonestar Cell MTN MoMo Collection adapter and verified webhook handler in `core/integrations/mtn_momo.py`, exposing mobile money invoice payment initiation for Bursars and Parents in both `demo` and `core`.
+- **Goal:** Build the fail-closed Lonestar Cell MTN MoMo Collection adapter and verified webhook handler in `core/integrations/mtn_momo.py`, exposing mobile money invoice payment initiation for business managers, parents, and students in both `demo` and `core`.
 - **Repos:** Backend (`core`, `demo`), Frontend
 - **PRD Acceptance:** AC-48, AC-58
 - **SCOPE:** Milestone M8; Prerequisite PR-11
@@ -473,7 +510,7 @@
   - `core/integrations/mtn_momo.py`: Request-to-Pay initiation (`POST`), transaction status polling, and HMAC/signature-verified webhook verification; fails closed (`503`) whenever `MTN_MOMO_*` credentials are missing.
   - `MobileMoneyTransaction` model tracking `PENDING`, `SUCCESSFUL`, `FAILED`, `EXPIRED`, linked to `StudentInvoice` and `PaymentReceipt` (created idempotently on verified success).
   - Endpoints: `POST /api/demo/v1/fees/momo/initiate/`, `POST /api/demo/v1/webhooks/mtn-momo/` (and mirrored `/api/v1/...`).
-  - Frontend `Pay with MTN MoMo` flow in `FeesScreen` and `ParentPortal` (disabled cleanly when `/integrations/status/` reports unconfigured).
+  - Frontend `Pay with MTN MoMo` flow in `FeesScreen`, `ParentPortal`, and `StudentPortal` (disabled cleanly when `/integrations/status/` reports unconfigured).
 - **Reviewer Checks:**
   - Missing `MTN_MOMO_*` env keys cause initiate and webhook endpoints to fail closed (`503`).
   - Invalid webhook signature returns `401` and creates zero receipts.
@@ -487,13 +524,13 @@
 - **Deliverables:**
   - `core/integrations/orange_money.py`: OAuth token exchange, Web Payment initiation, status check, and signature/token-verified callback handler; fails closed (`503`) when `ORANGE_MONEY_*` credentials are missing.
   - Endpoints: `POST /api/demo/v1/fees/orange-money/initiate/`, `POST /api/demo/v1/webhooks/orange-money/` (and mirrored `/api/v1/...`).
-  - Frontend `Pay with Orange Money` flow in `FeesScreen` and `ParentPortal`.
+  - Frontend `Pay with Orange Money` flow in `FeesScreen`, `ParentPortal`, and `StudentPortal`.
 - **Reviewer Checks:**
   - Missing `ORANGE_MONEY_*` env keys fail closed (`503`).
   - Verified webhook settles invoice in LRD (with FX snapshot if USD), updates Exam Clearance, and handles duplicate callbacks idempotently.
 
 ### S8.3 — Bulk CSV/Excel Imports (Students, Guardians, Grades & Fee Schedules)
-- **Goal:** Enable Registrar and Bursar to onboard existing Liberian schools quickly by uploading validated CSV/Excel templates with dry-run preview, row-level error reporting, and transactional import.
+- **Goal:** Enable the registrar and the business manager to onboard existing Liberian schools quickly by uploading validated CSV/Excel templates with dry-run preview, row-level error reporting, and transactional import.
 - **Repos:** Backend (`core`, `demo`), Frontend
 - **PRD Acceptance:** AC-68
 - **SCOPE:** Milestone M8
