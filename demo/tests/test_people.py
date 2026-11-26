@@ -334,5 +334,6 @@ class PeopleDirectoryTests(TestCase):
         row = self._create_guardian(phone="0886550102", whatsapp_phone="0775550102")
         self.assertEqual(row["phone"], "+231886550102")
         self.assertEqual(row["whatsapp_phone"], "+231775550102")
-        self.assertTrue(row["sms_consent"])
+        self.assertFalse(row["sms_consent"])
+        self.assertTrue(row["email_consent"])
         self.assertEqual(GuardianProfile.objects.count(), 1)

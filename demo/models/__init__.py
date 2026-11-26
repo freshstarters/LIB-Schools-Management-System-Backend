@@ -6,6 +6,7 @@ from demo.models.academics import (
     TeacherSubstitution,
     TimetableSlot,
 )
+from demo.models.attendance import AbsenceAlert, AttendanceRecord, AttendanceSession
 from demo.models.people import (
     AuthorizedPickup,
     ConductNote,
@@ -25,7 +26,10 @@ from demo.models.school import (
 )
 
 __all__ = [
+    "AbsenceAlert",
     "AcademicYear",
+    "AttendanceRecord",
+    "AttendanceSession",
     "AuthorizedPickup",
     "Campus",
     "ClassSubjectAssignment",

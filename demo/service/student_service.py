@@ -451,8 +451,14 @@ def student_payload(student):
         "catchment_zone": student.catchment_zone,
         "photo_url": photo_url(student.photo),
         "primary_guardian": _primary_guardian_payload(student),
-        "attendance_pct": None,
-        "yearly_avg_pct": None,
+        "attendance_pct": (
+            None if student.attendance_pct is None else float(student.attendance_pct)
+        ),
+        "yearly_avg_pct": (
+            None
+            if student.yearly_attendance_pct is None
+            else float(student.yearly_attendance_pct)
+        ),
         "exam_clearance": None,
         "lrd_balance_lrd": None,
         "updated_at": student.updated_at.isoformat(),

@@ -196,6 +196,7 @@ def config_payload(config):
         "semester_exam_weight": _money(config.semester_exam_weight),
         "academic_year_id": None if year is None else str(year.pk),
         "active_marking_period_id": None if period is None else str(period.pk),
+        "absence_alert_trigger": config.absence_alert_trigger,
         "updated_at": config.updated_at,
     }
 
@@ -317,6 +318,12 @@ def update_settings(actor_memberships, payload, config):
             payload["active_marking_period_id"],
             config.academic_year,
         )
+    if "absence_alert_trigger" in payload:
+        trigger = str(payload.get("absence_alert_trigger") or "").strip()
+        allowed = {choice.value for choice in SchoolConfig.AbsenceAlertTrigger}
+        if trigger not in allowed:
+            _invalid("absence_alert_trigger", "Choose auto or manual.")
+        config.absence_alert_trigger = trigger
     config.save()
     return config
 

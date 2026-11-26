@@ -57,6 +57,18 @@ class Student(models.Model):
     date_of_birth = models.DateField()
     gender = models.CharField(max_length=16, choices=Gender.choices)
     catchment_zone = models.CharField(max_length=120, blank=True)
+    attendance_pct = models.DecimalField(
+        max_digits=5,
+        decimal_places=1,
+        null=True,
+        blank=True,
+    )
+    yearly_attendance_pct = models.DecimalField(
+        max_digits=5,
+        decimal_places=1,
+        null=True,
+        blank=True,
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -214,7 +226,8 @@ class GuardianProfile(models.Model):
     email = models.EmailField()
     residential_zone = models.CharField(max_length=120, blank=True)
     occupation = models.CharField(max_length=120, blank=True)
-    sms_consent = models.BooleanField(default=True)
+    sms_consent = models.BooleanField(default=False)
+    email_consent = models.BooleanField(default=True)
     status = models.CharField(
         max_length=16,
         choices=Status.choices,

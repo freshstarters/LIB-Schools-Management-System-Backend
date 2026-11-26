@@ -88,7 +88,8 @@ def create_guardian(payload):
             max_length=120,
         ),
         occupation=_text(payload.get("occupation"), "occupation", max_length=120),
-        sms_consent=_bool(payload.get("sms_consent"), default=True),
+        sms_consent=_bool(payload.get("sms_consent"), default=False),
+        email_consent=_bool(payload.get("email_consent"), default=True),
         status=GuardianProfile.Status.ACTIVE,
     )
     return guardian_payload(profile, memberships=None)
@@ -116,6 +117,11 @@ def update_guardian(profile, payload, *, memberships=None):
         profile.occupation = _text(payload.get("occupation"), "occupation", max_length=120)
     if "sms_consent" in payload:
         profile.sms_consent = _bool(payload.get("sms_consent"), default=profile.sms_consent)
+    if "email_consent" in payload:
+        profile.email_consent = _bool(
+            payload.get("email_consent"),
+            default=profile.email_consent,
+        )
     profile.save()
     return guardian_payload(profile, memberships=memberships)
 
@@ -233,6 +239,7 @@ def guardian_payload(profile, *, memberships=None):
         "residential_zone": profile.residential_zone,
         "occupation": profile.occupation,
         "sms_consent": profile.sms_consent,
+        "email_consent": profile.email_consent,
         "status": profile.status,
         "status_label": STATUS_LABEL.get(profile.status, profile.status),
         "portal_status": portal_status(profile),

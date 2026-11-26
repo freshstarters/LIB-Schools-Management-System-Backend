@@ -110,6 +110,16 @@ class SchoolConfig(models.Model):
         on_delete=models.PROTECT,
         related_name="school_configs",
     )
+
+    class AbsenceAlertTrigger(models.TextChoices):
+        AUTO = "auto", "Auto"
+        MANUAL = "manual", "Manual"
+
+    absence_alert_trigger = models.CharField(
+        max_length=16,
+        choices=AbsenceAlertTrigger.choices,
+        default=AbsenceAlertTrigger.AUTO,
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
