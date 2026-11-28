@@ -112,6 +112,43 @@ class ParentInviteView(_ParentsView):
         return run_idempotent(self, request, produce)
 
 
+class ParentAccountView(_ParentsView):
+    def post(self, request, parent_id):
+        def produce():
+            profile = _office_guardian(request, parent_id)
+            actor = user_from_bearer(request, "demo")
+            return Response(
+                guardians.open_guardian_account(
+                    actor=actor,
+                    profile=profile,
+                    password=request.data.get("password"),
+                    username=request.data.get("username"),
+                    memberships=request.memberships,
+                )
+            )
+
+        return run_idempotent(self, request, produce)
+
+
+class ParentResetPasswordView(_ParentsView):
+    def post(self, request, parent_id):
+        def produce():
+            profile = _office_guardian(request, parent_id)
+            actor = user_from_bearer(request, "demo")
+            mode = request.data.get("mode") or "password"
+            return Response(
+                guardians.reset_guardian_password(
+                    actor=actor,
+                    profile=profile,
+                    password=request.data.get("password"),
+                    mode=mode,
+                    memberships=request.memberships,
+                )
+            )
+
+        return run_idempotent(self, request, produce)
+
+
 class ParentDeactivateView(_ParentsView):
     def post(self, request, parent_id):
         def produce():

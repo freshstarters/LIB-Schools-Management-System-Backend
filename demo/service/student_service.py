@@ -8,9 +8,12 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
+from core.helpers.errors import EnvelopeError
 from core.helpers.phone import InvalidLiberianPhone, normalize_liberian_phone
 from core.integrations.storage import photo_url
-from core.models import RoleMembership, User
+from core.models import InviteToken, RoleMembership, User
+from core.service.auth import DOOR_DEMO
+from core.service.onboarding import issue_invite
 from demo.models import (
     AuthorizedPickup,
     Campus,
@@ -233,6 +236,8 @@ def enroll_student(payload, *, photo=None):
         student = Student.objects.create(
             student_code=allocate_student_code(),
             full_name=full_name,
+            phone=_optional_phone(payload.get("phone"), "phone"),
+            email=_optional_email(payload.get("email"), "email"),
             campus=campus,
             current_classroom=classroom,
             status=status,
@@ -269,6 +274,10 @@ def update_student(student, payload, *, photo=None, memberships=None):
         student.date_of_birth = _date(payload.get("date_of_birth"), "date_of_birth")
     if "gender" in payload:
         student.gender = _gender(payload.get("gender"))
+    if "phone" in payload:
+        student.phone = _optional_phone(payload.get("phone"), "phone")
+    if "email" in payload:
+        student.email = _optional_email(payload.get("email"), "email")
     if "catchment_zone" in payload:
         student.catchment_zone = _text(payload.get("catchment_zone"), "catchment_zone")
     if "status" in payload:
@@ -293,6 +302,15 @@ def update_student(student, payload, *, photo=None, memberships=None):
     if photo is not None:
         student.photo = photo
     student.save()
+    if student.user_id:
+        from core.service.accounts import sync_user_contacts
+
+        sync_user_contacts(
+            student.user,
+            email=student.email or None,
+            phone=student.phone or None,
+            login_alias=student.student_code,
+        )
     if "primary_guardian_id" in payload:
         assign_primary_guardian(student, payload.get("primary_guardian_id"))
     return student_payload(student)
@@ -359,6 +377,98 @@ def _primary_guardian_payload(student):
 def withdraw_student(student):
     _apply_withdraw(student)
     student.save()
+    return student_payload(student)
+
+
+def send_student_invite(*, actor, student):
+    _assert_portal_student(student)
+    if not student.email:
+        _invalid("email", "Email is required to send an invite.")
+    if student.user_id and student.user and student.user.has_usable_password():
+        raise EnvelopeError(
+            400,
+            "account_exists",
+            "This student already has a password. Send a reset instead.",
+        )
+    result = issue_invite(
+        actor=actor,
+        door=DOOR_DEMO,
+        school=None,
+        email=student.email,
+        role=RoleMembership.Role.STUDENT,
+        display_name=student.full_name,
+        phone=student.phone or None,
+    )
+    user = User.objects.filter(pk=result["user_id"]).first()
+    if user is not None:
+        user.login_alias = student.student_code.lower()
+        user.save(update_fields=["login_alias"])
+        if student.user_id != user.pk:
+            student.user = user
+            student.save(update_fields=["user", "updated_at"])
+    return student_payload(student)
+
+
+def open_student_account(*, actor, student, password):
+    _assert_portal_student(student)
+    if (
+        student.user_id
+        and student.user
+        and student.user.is_active
+        and student.user.has_usable_password()
+    ):
+        raise EnvelopeError(400, "account_exists", "This student already has a login.")
+    now = timezone.now()
+    if student.user_id and InviteToken.objects.filter(
+        user=student.user,
+        used_at__isnull=True,
+        expires_at__gt=now,
+    ).exists():
+        raise EnvelopeError(
+            400,
+            "invite_pending",
+            "An invite is already pending. Revoke it before setting a password.",
+        )
+    from core.service.accounts import open_direct_account, set_office_password
+
+    if student.user_id:
+        set_office_password(actor=actor, target=student.user, password=password)
+        student.user.login_alias = student.student_code.lower()
+        if student.email:
+            student.user.email = student.email.lower()
+        if student.phone:
+            student.user.phone = normalize_liberian_phone(student.phone)
+        student.user.save()
+        return student_payload(student)
+    user = open_direct_account(
+        actor=actor,
+        door=DOOR_DEMO,
+        school=None,
+        role=RoleMembership.Role.STUDENT,
+        password=password,
+        display_name=student.full_name,
+        email=student.email or None,
+        phone=student.phone or None,
+        login_alias=student.student_code,
+    )
+    student.user = user
+    student.save(update_fields=["user", "updated_at"])
+    return student_payload(student)
+
+
+def reset_student_password(*, actor, student, password=None, mode="password"):
+    if not student.user_id:
+        raise EnvelopeError(400, "no_account", "Open an account before resetting.")
+    from core.service.accounts import set_office_password, staff_send_reset_link
+
+    if mode == "link":
+        return staff_send_reset_link(
+            actor=actor,
+            target=student.user,
+            door=DOOR_DEMO,
+            school=None,
+        )
+    set_office_password(actor=actor, target=student.user, password=password)
     return student_payload(student)
 
 
@@ -453,6 +563,10 @@ def student_payload(student):
         "id": str(student.pk),
         "student_code": student.student_code,
         "full_name": student.full_name,
+        "phone": student.phone,
+        "email": student.email,
+        "portal_status": portal_status(student),
+        "user_id": str(student.user_id) if student.user_id else None,
         "campus_id": str(student.campus_id),
         "campus_name": student.campus.name,
         "classroom_id": str(classroom.pk) if classroom else None,
@@ -531,6 +645,33 @@ def conduct_payload(note):
         "author_name": note.author.display_name or note.author.email,
         "created_at": note.created_at.isoformat(),
     }
+
+
+def portal_status(student):
+    if student.status in (Student.Status.WITHDRAWN, Student.Status.GRADUATED):
+        return "inactive"
+    user = student.user
+    if user is None:
+        return "not_invited"
+    if user.is_active:
+        return "active"
+    now = timezone.now()
+    if InviteToken.objects.filter(
+        user=user,
+        used_at__isnull=True,
+        expires_at__gt=now,
+    ).exists():
+        return "invited"
+    return "not_invited"
+
+
+def _assert_portal_student(student):
+    if student.status in (Student.Status.WITHDRAWN, Student.Status.GRADUATED):
+        raise EnvelopeError(
+            400,
+            "student_inactive",
+            "This student record is not active for portal access.",
+        )
 
 
 def _apply_withdraw(student):
@@ -666,6 +807,24 @@ def _date(raw, field):
 def _phone(raw, field):
     try:
         return normalize_liberian_phone(str(raw or ""))
+    except InvalidLiberianPhone as exc:
+        raise ValidationError({field: [str(exc)]}) from exc
+
+
+def _optional_email(raw, field):
+    if raw in (None, ""):
+        return ""
+    value = _text(raw, field, max_length=254).lower()
+    if value and "@" not in value:
+        _invalid(field, "Enter a valid email.")
+    return value
+
+
+def _optional_phone(raw, field):
+    if raw in (None, ""):
+        return ""
+    try:
+        return normalize_liberian_phone(str(raw))
     except InvalidLiberianPhone as exc:
         raise ValidationError({field: [str(exc)]}) from exc
 

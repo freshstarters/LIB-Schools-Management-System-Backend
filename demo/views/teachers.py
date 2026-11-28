@@ -35,6 +35,7 @@ READ_ROLES = frozenset(
 CREATE_ROLES = frozenset({PRINCIPAL})
 UPDATE_ROLES = frozenset({PRINCIPAL, VP_ADMINISTRATION})
 STATUS_ROLES = frozenset({PRINCIPAL, VP_ADMINISTRATION})
+RESET_PASSWORD_ROLES = frozenset({PRINCIPAL, VP_ADMINISTRATION})
 
 
 class _TeachersView(APIView):
@@ -90,6 +91,44 @@ class TeacherInviteView(_TeachersView):
             profile = _principal_staff(request, staff_id)
             actor = user_from_bearer(request, "demo")
             return Response(staff.send_staff_invite(actor=actor, profile=profile))
+
+        return run_idempotent(self, request, produce)
+
+
+class TeacherAccountView(_TeachersView):
+    write_roles = CREATE_ROLES
+
+    def post(self, request, staff_id):
+        def produce():
+            profile = _principal_staff(request, staff_id)
+            actor = user_from_bearer(request, "demo")
+            return Response(
+                staff.open_staff_account(
+                    actor=actor,
+                    profile=profile,
+                    password=request.data.get("password"),
+                )
+            )
+
+        return run_idempotent(self, request, produce)
+
+
+class TeacherResetPasswordView(_TeachersView):
+    write_roles = RESET_PASSWORD_ROLES
+
+    def post(self, request, staff_id):
+        def produce():
+            profile = _editable_staff(request, staff_id)
+            actor = user_from_bearer(request, "demo")
+            mode = request.data.get("mode") or "password"
+            return Response(
+                staff.reset_staff_password(
+                    actor=actor,
+                    profile=profile,
+                    password=request.data.get("password"),
+                    mode=mode,
+                )
+            )
 
         return run_idempotent(self, request, produce)
 

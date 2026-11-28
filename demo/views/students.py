@@ -105,6 +105,50 @@ class StudentWithdrawView(_StudentsView):
         return run_idempotent(self, request, produce)
 
 
+class StudentAccountView(_StudentsView):
+    def post(self, request, student_id):
+        def produce():
+            student = _office_student(request, student_id, with_user=True)
+            actor = user_from_bearer(request, "demo")
+            return Response(
+                students.open_student_account(
+                    actor=actor,
+                    student=student,
+                    password=request.data.get("password"),
+                )
+            )
+
+        return run_idempotent(self, request, produce)
+
+
+class StudentInviteView(_StudentsView):
+    def post(self, request, student_id):
+        def produce():
+            student = _office_student(request, student_id, with_user=True)
+            actor = user_from_bearer(request, "demo")
+            return Response(students.send_student_invite(actor=actor, student=student))
+
+        return run_idempotent(self, request, produce)
+
+
+class StudentResetPasswordView(_StudentsView):
+    def post(self, request, student_id):
+        def produce():
+            student = _office_student(request, student_id, with_user=True)
+            actor = user_from_bearer(request, "demo")
+            mode = request.data.get("mode") or "password"
+            return Response(
+                students.reset_student_password(
+                    actor=actor,
+                    student=student,
+                    password=request.data.get("password"),
+                    mode=mode,
+                )
+            )
+
+        return run_idempotent(self, request, produce)
+
+
 class StudentWelfareView(_StudentsView):
     write_roles = WELFARE_WRITE_ROLES
 
@@ -244,18 +288,21 @@ def _student_for_conduct_write(request, student_id):
     return visible
 
 
-def _office_student(request, student_id):
+def _office_student(request, student_id, *, with_user=False):
     if not {row.role for row in request.memberships}.intersection(WRITE_ROLES):
         raise PermissionDenied()
     from demo.models import Student
 
+    related = [
+        "campus",
+        "current_classroom__grade_level__division",
+        "current_classroom__homeroom_teacher",
+        "last_homeroom_teacher",
+    ]
+    if with_user:
+        related.append("user")
     student = (
-        Student.objects.select_related(
-            "campus",
-            "current_classroom__grade_level__division",
-            "current_classroom__homeroom_teacher",
-            "last_homeroom_teacher",
-        )
+        Student.objects.select_related(*related)
         .filter(pk=student_id)
         .first()
     )

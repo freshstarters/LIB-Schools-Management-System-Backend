@@ -126,11 +126,11 @@ class PeopleDirectoryTests(TestCase):
         self.assertEqual(response.status_code, 201, response.content)
         return response.json()
 
-    def test_staff_phone_normalizes_and_email_required(self):
+    def test_staff_phone_normalizes_and_optional_email(self):
         row = self._create_staff()
         self.assertEqual(row["phone"], "+231775550019")
         self.assertRegex(row["staff_code"], r"^STF-\d{4}-\d{4}$")
-        denied = self.client.post(
+        without_email = self.client.post(
             TEACHERS,
             data={
                 "full_name": "No Email",
@@ -140,7 +140,8 @@ class PeopleDirectoryTests(TestCase):
             content_type="application/json",
             **_auth(self.principal, "principal"),
         )
-        self.assertEqual(denied.status_code, 400)
+        self.assertEqual(without_email.status_code, 201, without_email.content)
+        self.assertEqual(without_email.json()["email"], "")
 
     def test_staff_division_accepts_id_or_name_and_rejects_unknown(self):
         from demo.models import Division
@@ -271,9 +272,16 @@ class PeopleDirectoryTests(TestCase):
         self.assertEqual(detail.status_code, 200)
         body = detail.json()
         self.assertEqual(len(body["children"]), 2)
-        self.assertIsNone(body["family_balance_lrd"])
+        self.assertNotIn("family_balance_lrd", body)
         names = {row["student_name"] for row in body["children"]}
         self.assertEqual(names, {"Comfort Pewee", "Daniel Kroma"})
+
+        finance_view = self.client.get(
+            f"{PARENTS}{guardian['id']}/",
+            **_auth(self.principal, "principal"),
+        )
+        self.assertEqual(finance_view.status_code, 200)
+        self.assertEqual(finance_view.json()["family_balance_lrd"], 0.0)
 
         teacher_view = self.client.get(
             f"{PARENTS}{guardian['id']}/",

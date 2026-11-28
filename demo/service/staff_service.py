@@ -114,8 +114,8 @@ def create_staff(payload):
         division=_optional_division(payload.get("division_id")),
         campus=_optional_campus(payload.get("campus_id")),
         qualifications=_text(payload.get("qualifications"), "qualifications", max_length=4000),
-        phone=_phone(payload.get("phone"), "phone"),
-        email=_email(payload.get("email"), "email"),
+        phone=_optional_phone(payload.get("phone"), "phone"),
+        email=_optional_email(payload.get("email"), "email"),
         employment_status=StaffProfile.EmploymentStatus.ACTIVE,
     )
     return staff_payload(profile)
@@ -139,10 +139,19 @@ def update_staff(profile, payload):
             max_length=4000,
         )
     if "phone" in payload:
-        profile.phone = _phone(payload.get("phone"), "phone")
+        profile.phone = _optional_phone(payload.get("phone"), "phone")
     if "email" in payload:
-        profile.email = _email(payload.get("email"), "email")
+        profile.email = _optional_email(payload.get("email"), "email")
     profile.save()
+    if profile.user_id:
+        from core.service.accounts import sync_user_contacts
+
+        sync_user_contacts(
+            profile.user,
+            email=profile.email or None,
+            phone=profile.phone or None,
+            login_alias=profile.staff_code,
+        )
     return staff_payload(profile)
 
 
@@ -173,6 +182,12 @@ def send_staff_invite(*, actor, profile):
         raise EnvelopeError(400, "staff_inactive", "Reactivate this staff member before inviting.")
     if not profile.email:
         _invalid("email", "Email is required to send an invite.")
+    if profile.user_id and profile.user and profile.user.has_usable_password():
+        raise EnvelopeError(
+            400,
+            "account_exists",
+            "This staff member already has a password. Send a reset instead.",
+        )
     result = issue_invite(
         actor=actor,
         door=DOOR_DEMO,
@@ -180,12 +195,76 @@ def send_staff_invite(*, actor, profile):
         email=profile.email,
         role=profile.role,
         display_name=profile.full_name,
-        phone=profile.phone,
+        phone=profile.phone or None,
     )
     user = User.objects.filter(pk=result["user_id"]).first()
-    if user is not None and profile.user_id != user.pk:
-        profile.user = user
-        profile.save(update_fields=["user", "updated_at"])
+    if user is not None:
+        user.login_alias = profile.staff_code.lower()
+        user.save(update_fields=["login_alias"])
+        if profile.user_id != user.pk:
+            profile.user = user
+            profile.save(update_fields=["user", "updated_at"])
+    return staff_payload(profile)
+
+
+def open_staff_account(*, actor, profile, password):
+    if profile.employment_status == StaffProfile.EmploymentStatus.INACTIVE:
+        raise EnvelopeError(400, "staff_inactive", "Reactivate this staff member first.")
+    if profile.user_id and profile.user and profile.user.is_active and profile.user.has_usable_password():
+        raise EnvelopeError(400, "account_exists", "This staff member already has a login.")
+    now = timezone.now()
+    if profile.user_id and InviteToken.objects.filter(
+        user=profile.user,
+        used_at__isnull=True,
+        expires_at__gt=now,
+    ).exists():
+        raise EnvelopeError(
+            400,
+            "invite_pending",
+            "An invite is already pending. Revoke it before setting a password.",
+        )
+    from core.service.accounts import open_direct_account, set_office_password
+
+    if profile.user_id:
+        set_office_password(actor=actor, target=profile.user, password=password)
+        profile.user.login_alias = profile.staff_code.lower()
+        if profile.email:
+            profile.user.email = profile.email.lower()
+        if profile.phone:
+            from core.helpers.phone import normalize_liberian_phone
+
+            profile.user.phone = normalize_liberian_phone(profile.phone)
+        profile.user.save()
+        return staff_payload(profile)
+    user = open_direct_account(
+        actor=actor,
+        door=DOOR_DEMO,
+        school=None,
+        role=profile.role,
+        password=password,
+        display_name=profile.full_name,
+        email=profile.email or None,
+        phone=profile.phone or None,
+        login_alias=profile.staff_code,
+    )
+    profile.user = user
+    profile.save(update_fields=["user", "updated_at"])
+    return staff_payload(profile)
+
+
+def reset_staff_password(*, actor, profile, password=None, mode="password"):
+    if not profile.user_id:
+        raise EnvelopeError(400, "no_account", "Open an account before resetting.")
+    from core.service.accounts import set_office_password, staff_send_reset_link
+
+    if mode == "link":
+        return staff_send_reset_link(
+            actor=actor,
+            target=profile.user,
+            door=DOOR_DEMO,
+            school=None,
+        )
+    set_office_password(actor=actor, target=profile.user, password=password)
     return staff_payload(profile)
 
 
@@ -318,16 +397,20 @@ def _optional_campus(raw):
     return campus
 
 
-def _email(raw, field):
-    value = _required_text(raw, field, max_length=254).lower()
-    if "@" not in value:
+def _optional_email(raw, field):
+    if raw in (None, ""):
+        return ""
+    value = _text(raw, field, max_length=254).lower()
+    if value and "@" not in value:
         _invalid(field, "Enter a valid email.")
     return value
 
 
-def _phone(raw, field):
+def _optional_phone(raw, field):
+    if raw in (None, ""):
+        return ""
     try:
-        return normalize_liberian_phone(str(raw or ""))
+        return normalize_liberian_phone(str(raw))
     except InvalidLiberianPhone as exc:
         raise ValidationError({field: [str(exc)]}) from exc
 

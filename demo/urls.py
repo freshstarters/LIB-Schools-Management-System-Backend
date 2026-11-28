@@ -32,6 +32,7 @@ from demo.views.settings import (
     SettingsView,
 )
 from demo.views.parents import (
+    ParentAccountView,
     ParentChildDetailView,
     ParentChildrenView,
     ParentDeactivateView,
@@ -39,28 +40,36 @@ from demo.views.parents import (
     ParentInviteView,
     ParentListView,
     ParentReactivateView,
+    ParentResetPasswordView,
 )
 from demo.views.students import (
+    StudentAccountView,
     StudentConductView,
     StudentDetailView,
+    StudentInviteView,
     StudentListView,
     StudentPickupDetailView,
     StudentPickupListView,
+    StudentResetPasswordView,
     StudentWelfareView,
     StudentWithdrawView,
 )
 from demo.views.teachers import (
+    TeacherAccountView,
     TeacherDeactivateView,
     TeacherDetailView,
     TeacherInviteView,
     TeacherListView,
     TeacherReactivateView,
+    TeacherResetPasswordView,
 )
 from core.views.auth import (
+    AccountPasswordResetView,
     GoogleView,
     LoginView,
     LogoutView,
     MeView,
+    PasswordChangeView,
     RefreshView,
     SessionDetailView,
     SessionsView,
@@ -150,12 +159,37 @@ urlpatterns = [
         StudentConductView.as_view(),
         name="demo-student-conduct",
     ),
+    path(
+        "students/<uuid:student_id>/account/",
+        StudentAccountView.as_view(),
+        name="demo-student-account",
+    ),
+    path(
+        "students/<uuid:student_id>/send-invite/",
+        StudentInviteView.as_view(),
+        name="demo-student-invite",
+    ),
+    path(
+        "students/<uuid:student_id>/reset-password/",
+        StudentResetPasswordView.as_view(),
+        name="demo-student-reset-password",
+    ),
     path("teachers/", TeacherListView.as_view(), name="demo-teachers"),
     path("teachers/<uuid:staff_id>/", TeacherDetailView.as_view(), name="demo-teacher-detail"),
     path(
         "teachers/<uuid:staff_id>/send-invite/",
         TeacherInviteView.as_view(),
         name="demo-teacher-invite",
+    ),
+    path(
+        "teachers/<uuid:staff_id>/account/",
+        TeacherAccountView.as_view(),
+        name="demo-teacher-account",
+    ),
+    path(
+        "teachers/<uuid:staff_id>/reset-password/",
+        TeacherResetPasswordView.as_view(),
+        name="demo-teacher-reset-password",
     ),
     path(
         "teachers/<uuid:staff_id>/deactivate/",
@@ -173,6 +207,16 @@ urlpatterns = [
         "parents/<uuid:parent_id>/send-invite/",
         ParentInviteView.as_view(),
         name="demo-parent-invite",
+    ),
+    path(
+        "parents/<uuid:parent_id>/account/",
+        ParentAccountView.as_view(),
+        name="demo-parent-account",
+    ),
+    path(
+        "parents/<uuid:parent_id>/reset-password/",
+        ParentResetPasswordView.as_view(),
+        name="demo-parent-reset-password",
     ),
     path(
         "parents/<uuid:parent_id>/deactivate/",
@@ -206,6 +250,12 @@ urlpatterns = [
     path("auth/refresh/", RefreshView.as_view(door=DOOR_DEMO), name="demo-auth-refresh"),
     path("auth/logout/", LogoutView.as_view(door=DOOR_DEMO), name="demo-auth-logout"),
     path("auth/me/", MeView.as_view(door=DOOR_DEMO), name="demo-auth-me"),
+    path("auth/password/", PasswordChangeView.as_view(door=DOOR_DEMO), name="demo-auth-password"),
+    path(
+        "auth/accounts/<uuid:user_id>/reset-password/",
+        AccountPasswordResetView.as_view(door=DOOR_DEMO),
+        name="demo-auth-account-reset-password",
+    ),
     path("auth/invites/", InviteCreateView.as_view(door=DOOR_DEMO), name="demo-auth-invites"),
     path(
         "auth/invites/accept/",

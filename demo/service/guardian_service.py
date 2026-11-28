@@ -79,9 +79,9 @@ def get_guardian(memberships, guardian_id, *, actor=None):
 def create_guardian(payload):
     profile = GuardianProfile.objects.create(
         full_name=_required_text(payload.get("full_name"), "full_name", max_length=160),
-        phone=_phone(payload.get("phone"), "phone"),
+        phone=_optional_phone(payload.get("phone"), "phone"),
         whatsapp_phone=_optional_phone(payload.get("whatsapp_phone"), "whatsapp_phone"),
-        email=_email(payload.get("email"), "email"),
+        email=_optional_email(payload.get("email"), "email"),
         residential_zone=_text(
             payload.get("residential_zone"),
             "residential_zone",
@@ -99,14 +99,19 @@ def update_guardian(profile, payload, *, memberships=None):
     if "full_name" in payload:
         profile.full_name = _required_text(payload.get("full_name"), "full_name", max_length=160)
     if "phone" in payload:
-        profile.phone = _phone(payload.get("phone"), "phone")
+        profile.phone = _optional_phone(payload.get("phone"), "phone")
     if "whatsapp_phone" in payload:
         profile.whatsapp_phone = _optional_phone(
             payload.get("whatsapp_phone"),
             "whatsapp_phone",
         )
     if "email" in payload:
-        profile.email = _email(payload.get("email"), "email")
+        profile.email = _optional_email(payload.get("email"), "email")
+    if "portal_username" in payload:
+        username = _text(payload.get("portal_username"), "username", max_length=32)
+        if not username and profile.user_id:
+            _invalid("username", "Username cannot be cleared.")
+        profile.portal_username = username.lower() if username else ""
     if "residential_zone" in payload:
         profile.residential_zone = _text(
             payload.get("residential_zone"),
@@ -123,6 +128,15 @@ def update_guardian(profile, payload, *, memberships=None):
             default=profile.email_consent,
         )
     profile.save()
+    if profile.user_id:
+        from core.service.accounts import sync_user_contacts
+
+        sync_user_contacts(
+            profile.user,
+            email=profile.email or None,
+            phone=profile.phone or None,
+            login_alias=profile.portal_username or None,
+        )
     return guardian_payload(profile, memberships=memberships)
 
 
@@ -164,12 +178,65 @@ def send_guardian_invite(*, actor, profile, memberships=None):
         email=profile.email,
         role=RoleMembership.Role.PARENT,
         display_name=profile.full_name,
-        phone=profile.phone,
+        phone=profile.phone or None,
     )
     user = User.objects.filter(pk=result["user_id"]).first()
-    if user is not None and profile.user_id != user.pk:
-        profile.user = user
-        profile.save(update_fields=["user", "updated_at"])
+    if user is not None:
+        if profile.portal_username:
+            user.login_alias = profile.portal_username.lower()
+            user.save(update_fields=["login_alias"])
+        if profile.user_id != user.pk:
+            profile.user = user
+            profile.save(update_fields=["user", "updated_at"])
+    return guardian_payload(profile, memberships=memberships)
+
+
+def open_guardian_account(*, actor, profile, password, username, memberships=None):
+    if profile.status == GuardianProfile.Status.INACTIVE:
+        raise EnvelopeError(400, "guardian_inactive", "Reactivate this guardian first.")
+    from core.service.accounts import open_direct_account, set_office_password, validate_login_alias
+
+    alias = validate_login_alias(username, door=DOOR_DEMO, school=None)
+    if profile.user_id and profile.user and profile.user.has_usable_password():
+        set_office_password(
+            actor=actor,
+            target=profile.user,
+            password=password,
+            login_alias=alias,
+        )
+        profile.portal_username = alias
+        profile.save(update_fields=["portal_username", "updated_at"])
+        return guardian_payload(profile, memberships=memberships)
+    user = open_direct_account(
+        actor=actor,
+        door=DOOR_DEMO,
+        school=None,
+        role=RoleMembership.Role.PARENT,
+        password=password,
+        display_name=profile.full_name,
+        email=profile.email or None,
+        phone=profile.phone or None,
+        login_alias=alias,
+    )
+    profile.user = user
+    profile.portal_username = alias
+    profile.save(update_fields=["user", "portal_username", "updated_at"])
+    return guardian_payload(profile, memberships=memberships)
+
+
+def reset_guardian_password(*, actor, profile, password=None, mode="password", memberships=None):
+    if not profile.user_id:
+        raise EnvelopeError(400, "no_account", "Open an account before resetting.")
+    from core.service.accounts import set_office_password, staff_send_reset_link
+
+    if mode == "link":
+        return staff_send_reset_link(
+            actor=actor,
+            target=profile.user,
+            door=DOOR_DEMO,
+            school=None,
+        )
+    set_office_password(actor=actor, target=profile.user, password=password)
     return guardian_payload(profile, memberships=memberships)
 
 
@@ -236,6 +303,7 @@ def guardian_payload(profile, *, memberships=None):
         "phone": profile.phone,
         "whatsapp_phone": profile.whatsapp_phone,
         "email": profile.email,
+        "portal_username": profile.portal_username,
         "residential_zone": profile.residential_zone,
         "occupation": profile.occupation,
         "sms_consent": profile.sms_consent,
@@ -329,6 +397,15 @@ def _phone(raw, field):
 def _email(raw, field):
     value = _required_text(raw, field, max_length=254).lower()
     if "@" not in value:
+        _invalid(field, "Enter a valid email.")
+    return value
+
+
+def _optional_email(raw, field):
+    if raw in (None, ""):
+        return ""
+    value = _text(raw, field, max_length=254).lower()
+    if value and "@" not in value:
         _invalid(field, "Enter a valid email.")
     return value
 
