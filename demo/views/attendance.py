@@ -10,14 +10,26 @@ from core.helpers.permissions import (
     REGISTRAR,
     STUDENT,
     TEACHER,
+    VP_INSTRUCTION,
+    VP_STUDENT_AFFAIRS,
     HasSchoolRole,
 )
 from core.service.auth import user_from_bearer
 from demo.service import attendance_service as attendance
 
-READ_ROLES = frozenset({PRINCIPAL, REGISTRAR, TEACHER, PARENT, STUDENT})
-WRITE_ROLES = frozenset({PRINCIPAL, REGISTRAR, TEACHER})
-OFFICE_ROLES = frozenset({PRINCIPAL, REGISTRAR})
+READ_ROLES = frozenset(
+    {
+        PRINCIPAL,
+        REGISTRAR,
+        VP_INSTRUCTION,
+        VP_STUDENT_AFFAIRS,
+        TEACHER,
+        PARENT,
+        STUDENT,
+    }
+)
+WRITE_ROLES = frozenset({PRINCIPAL, VP_STUDENT_AFFAIRS, TEACHER})
+OFFICE_ROLES = frozenset({PRINCIPAL, VP_STUDENT_AFFAIRS})
 
 
 class _AttendanceView(APIView):

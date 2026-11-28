@@ -4,18 +4,32 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from core.helpers.permissions import (
-    BURSAR,
+    BUSINESS_MANAGER,
     PRINCIPAL,
     REGISTRAR,
     SUPPORT,
     TEACHER,
+    VP_ADMINISTRATION,
+    VP_INSTRUCTION,
+    VP_STUDENT_AFFAIRS,
     HasSchoolRole,
 )
 from core.service.auth import user_from_bearer
 from demo.service import dashboard_service as dashboard
 from demo.service import search_service as search
 
-READ_ROLES = frozenset({PRINCIPAL, REGISTRAR, BURSAR, TEACHER, SUPPORT})
+READ_ROLES = frozenset(
+    {
+        PRINCIPAL,
+        REGISTRAR,
+        VP_INSTRUCTION,
+        VP_STUDENT_AFFAIRS,
+        VP_ADMINISTRATION,
+        BUSINESS_MANAGER,
+        TEACHER,
+        SUPPORT,
+    }
+)
 
 
 class _CampusAnalyticsView(APIView):

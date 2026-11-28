@@ -3,7 +3,16 @@
 from django.db.models import Q
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
-from core.helpers.permissions import BURSAR, PRINCIPAL, REGISTRAR, SUPPORT, TEACHER
+from core.helpers.permissions import (
+    BUSINESS_MANAGER,
+    PRINCIPAL,
+    REGISTRAR,
+    SUPPORT,
+    TEACHER,
+    VP_ADMINISTRATION,
+    VP_INSTRUCTION,
+    VP_STUDENT_AFFAIRS,
+)
 from demo.models import LibraryBook, PaymentReceipt
 from demo.service import guardian_service as guardians
 from demo.service import staff_service as staff
@@ -12,7 +21,18 @@ from demo.service import timetable_service as timetable
 from demo.service.attendance_service import ROSTER_STATUSES
 from demo.service.dashboard_service import _can_see_finance, _roles
 
-SEARCH_ROLES = frozenset({PRINCIPAL, REGISTRAR, BURSAR, TEACHER, SUPPORT})
+SEARCH_ROLES = frozenset(
+    {
+        PRINCIPAL,
+        REGISTRAR,
+        VP_INSTRUCTION,
+        VP_STUDENT_AFFAIRS,
+        VP_ADMINISTRATION,
+        BUSINESS_MANAGER,
+        TEACHER,
+        SUPPORT,
+    }
+)
 
 
 def search(memberships, q, *, limit=8):

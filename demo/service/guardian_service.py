@@ -27,16 +27,16 @@ WRITE_ROLES = frozenset(
 OFFICE_READ = frozenset(
     {
         RoleMembership.Role.PRINCIPAL,
+        RoleMembership.Role.VICE_PRINCIPAL_STUDENT_AFFAIRS,
         RoleMembership.Role.REGISTRAR,
-        RoleMembership.Role.BURSAR,
+        RoleMembership.Role.BUSINESS_MANAGER,
         RoleMembership.Role.SUPPORT_STAFF,
     }
 )
 FINANCE_ROLES = frozenset(
     {
         RoleMembership.Role.PRINCIPAL,
-        RoleMembership.Role.REGISTRAR,
-        RoleMembership.Role.BURSAR,
+        RoleMembership.Role.BUSINESS_MANAGER,
     }
 )
 

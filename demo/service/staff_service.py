@@ -24,11 +24,20 @@ ROLE_LABEL = {choice[0]: choice[1] for choice in StaffProfile.Role.choices}
 STATUS_LABEL = {choice[0]: choice[1] for choice in StaffProfile.EmploymentStatus.choices}
 STAFF_ROLES = frozenset(StaffProfile.Role.values)
 WRITE_ROLES = frozenset({RoleMembership.Role.PRINCIPAL})
+UPDATE_ROLES = frozenset(
+    {
+        RoleMembership.Role.PRINCIPAL,
+        RoleMembership.Role.VICE_PRINCIPAL_ADMINISTRATION,
+    }
+)
 READ_ROLES = frozenset(
     {
         RoleMembership.Role.PRINCIPAL,
+        RoleMembership.Role.VICE_PRINCIPAL_INSTRUCTION,
+        RoleMembership.Role.VICE_PRINCIPAL_STUDENT_AFFAIRS,
+        RoleMembership.Role.VICE_PRINCIPAL_ADMINISTRATION,
         RoleMembership.Role.REGISTRAR,
-        RoleMembership.Role.BURSAR,
+        RoleMembership.Role.BUSINESS_MANAGER,
         RoleMembership.Role.TEACHER,
         RoleMembership.Role.SUPPORT_STAFF,
     }

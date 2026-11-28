@@ -8,20 +8,34 @@ from rest_framework.views import APIView
 from core.helpers.idempotency import enforce_unmatched_since, run_idempotent
 from core.helpers.pagination import DefaultPagination
 from core.helpers.permissions import (
-    BURSAR,
+    BUSINESS_MANAGER,
     PRINCIPAL,
     REGISTRAR,
     SUPPORT,
     TEACHER,
+    VP_ADMINISTRATION,
+    VP_INSTRUCTION,
+    VP_STUDENT_AFFAIRS,
     HasSchoolRole,
 )
 from core.service.auth import user_from_bearer
 from demo.service import student_service as students
 
-READ_ROLES = frozenset({PRINCIPAL, REGISTRAR, BURSAR, TEACHER, SUPPORT})
+READ_ROLES = frozenset(
+    {
+        PRINCIPAL,
+        REGISTRAR,
+        VP_INSTRUCTION,
+        VP_STUDENT_AFFAIRS,
+        VP_ADMINISTRATION,
+        BUSINESS_MANAGER,
+        TEACHER,
+        SUPPORT,
+    }
+)
 WRITE_ROLES = frozenset({PRINCIPAL, REGISTRAR})
-CONDUCT_WRITE_ROLES = frozenset({PRINCIPAL, REGISTRAR, TEACHER})
-WELFARE_WRITE_ROLES = frozenset({PRINCIPAL, REGISTRAR, TEACHER})
+CONDUCT_WRITE_ROLES = frozenset({PRINCIPAL, REGISTRAR, VP_STUDENT_AFFAIRS, TEACHER})
+WELFARE_WRITE_ROLES = frozenset({PRINCIPAL, REGISTRAR, VP_STUDENT_AFFAIRS, TEACHER})
 
 
 class _StudentsView(APIView):

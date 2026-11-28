@@ -10,7 +10,15 @@ from django.utils.dateparse import parse_date, parse_time
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
 from core.helpers.errors import EnvelopeError
-from core.helpers.permissions import PARENT, PRINCIPAL, REGISTRAR, STUDENT, TEACHER
+from core.helpers.permissions import (
+    PARENT,
+    PRINCIPAL,
+    REGISTRAR,
+    STUDENT,
+    TEACHER,
+    VP_INSTRUCTION,
+    VP_STUDENT_AFFAIRS,
+)
 from demo.models import (
     AbsenceAlert,
     AttendanceRecord,
@@ -36,7 +44,8 @@ PRESENT_LIKE = frozenset(
         AttendanceRecord.Status.EXCUSED,
     }
 )
-OFFICE_ROLES = frozenset({PRINCIPAL, REGISTRAR})
+OFFICE_ROLES = frozenset({PRINCIPAL, VP_STUDENT_AFFAIRS})
+READ_OFFICE_ROLES = frozenset({PRINCIPAL, REGISTRAR, VP_INSTRUCTION, VP_STUDENT_AFFAIRS})
 PCT = Decimal("0.1")
 
 
@@ -49,7 +58,7 @@ def attendance_classrooms_for_actor(memberships, *, campus_id=None):
     if campus_id:
         query = query.filter(campus_id=campus_id)
     roles = {row.role for row in memberships}
-    if roles.intersection(OFFICE_ROLES):
+    if roles.intersection(READ_OFFICE_ROLES):
         return query.distinct()
     if TEACHER in roles:
         user_ids = {row.user_id for row in memberships}

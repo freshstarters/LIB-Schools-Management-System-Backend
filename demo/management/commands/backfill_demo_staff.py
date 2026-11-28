@@ -11,24 +11,33 @@ from demo.service.staff_service import allocate_staff_code
 STAFF_ROLES = frozenset(
     {
         RoleMembership.Role.PRINCIPAL,
+        RoleMembership.Role.VICE_PRINCIPAL_INSTRUCTION,
+        RoleMembership.Role.VICE_PRINCIPAL_STUDENT_AFFAIRS,
+        RoleMembership.Role.VICE_PRINCIPAL_ADMINISTRATION,
         RoleMembership.Role.REGISTRAR,
-        RoleMembership.Role.BURSAR,
+        RoleMembership.Role.BUSINESS_MANAGER,
         RoleMembership.Role.TEACHER,
         RoleMembership.Role.SUPPORT_STAFF,
     }
 )
 ROLE_PRIORITY = (
     RoleMembership.Role.PRINCIPAL,
+    RoleMembership.Role.VICE_PRINCIPAL_INSTRUCTION,
+    RoleMembership.Role.VICE_PRINCIPAL_STUDENT_AFFAIRS,
+    RoleMembership.Role.VICE_PRINCIPAL_ADMINISTRATION,
     RoleMembership.Role.REGISTRAR,
-    RoleMembership.Role.BURSAR,
+    RoleMembership.Role.BUSINESS_MANAGER,
     RoleMembership.Role.TEACHER,
     RoleMembership.Role.SUPPORT_STAFF,
 )
 SHARED_PHONE = "+231770000000"
 JOB_TITLES = {
     RoleMembership.Role.PRINCIPAL: "Principal",
+    RoleMembership.Role.VICE_PRINCIPAL_INSTRUCTION: "Vice Principal for Instruction",
+    RoleMembership.Role.VICE_PRINCIPAL_STUDENT_AFFAIRS: "Vice Principal for Student Affairs",
+    RoleMembership.Role.VICE_PRINCIPAL_ADMINISTRATION: "Vice Principal for Administration",
     RoleMembership.Role.REGISTRAR: "Registrar",
-    RoleMembership.Role.BURSAR: "Bursar",
+    RoleMembership.Role.BUSINESS_MANAGER: "Business Manager",
     RoleMembership.Role.TEACHER: "Teacher",
     RoleMembership.Role.SUPPORT_STAFF: "Support Staff",
 }

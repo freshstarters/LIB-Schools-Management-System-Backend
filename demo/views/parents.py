@@ -7,18 +7,29 @@ from rest_framework.views import APIView
 from core.helpers.idempotency import enforce_unmatched_since, run_idempotent
 from core.helpers.pagination import DefaultPagination
 from core.helpers.permissions import (
-    BURSAR,
+    BUSINESS_MANAGER,
     PARENT,
     PRINCIPAL,
     REGISTRAR,
     SUPPORT,
     TEACHER,
+    VP_STUDENT_AFFAIRS,
     HasSchoolRole,
 )
 from core.service.auth import user_from_bearer
 from demo.service import guardian_service as guardians
 
-READ_ROLES = frozenset({PRINCIPAL, REGISTRAR, BURSAR, TEACHER, SUPPORT, PARENT})
+READ_ROLES = frozenset(
+    {
+        PRINCIPAL,
+        REGISTRAR,
+        VP_STUDENT_AFFAIRS,
+        BUSINESS_MANAGER,
+        TEACHER,
+        SUPPORT,
+        PARENT,
+    }
+)
 WRITE_ROLES = frozenset({PRINCIPAL, REGISTRAR})
 SELF_WRITE_ROLES = frozenset({PRINCIPAL, REGISTRAR, PARENT})
 

@@ -49,7 +49,7 @@ class SchoolSettingsTests(TestCase):
     def setUp(self):
         ensure_school_profile()
         self.principal = _person("samuel.kollie@gojo.test", "principal")
-        self.bursar = _person("joseph.freeman@gojo.test", "bursar")
+        self.bursar = _person("joseph.freeman@gojo.test", "business_manager")
         self.registrar = _person("beatrice.toe@gojo.test", "registrar")
         self.teacher = _person("grace.johnson@gojo.test", "teacher")
 
@@ -102,7 +102,7 @@ class SchoolSettingsTests(TestCase):
             SETTINGS,
             data={"lrd_per_usd": "200.5", "pass_threshold": "70"},
             content_type="application/json",
-            **self._auth(self.bursar, "bursar"),
+            **self._auth(self.bursar, "business_manager"),
         )
         self.assertEqual(saved.status_code, 200, saved.content)
         self.assertEqual(saved.json()["lrd_per_usd"], "200.50")
@@ -110,7 +110,7 @@ class SchoolSettingsTests(TestCase):
             SETTINGS,
             data={"lrd_per_usd": "180", "school_name": "Other School"},
             content_type="application/json",
-            **self._auth(self.bursar, "bursar"),
+            **self._auth(self.bursar, "business_manager"),
         )
         self.assertEqual(mixed.status_code, 403)
         self.assertEqual(SchoolConfig.objects.get().lrd_per_usd, 200.5)
@@ -119,7 +119,7 @@ class SchoolSettingsTests(TestCase):
             CAMPUSES,
             data={"name": "New Campus"},
             content_type="application/json",
-            **self._auth(self.bursar, "bursar"),
+            **self._auth(self.bursar, "business_manager"),
         )
         self.assertEqual(created.status_code, 403)
 

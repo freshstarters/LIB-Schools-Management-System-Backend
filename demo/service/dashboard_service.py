@@ -9,7 +9,16 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied
 
-from core.helpers.permissions import BURSAR, PRINCIPAL, REGISTRAR, SUPPORT, TEACHER
+from core.helpers.permissions import (
+    BUSINESS_MANAGER,
+    PRINCIPAL,
+    REGISTRAR,
+    SUPPORT,
+    TEACHER,
+    VP_ADMINISTRATION,
+    VP_INSTRUCTION,
+    VP_STUDENT_AFFAIRS,
+)
 from core.service.audit_service import latest_headline
 from demo.models import (
     AdmissionApplicant,
@@ -32,8 +41,19 @@ CATCHMENT_ZONES = (
     "Paynesville & ELWA",
     "Gardnersville & Bushrod",
 )
-FINANCE_ROLES = frozenset({PRINCIPAL, REGISTRAR, BURSAR})
-DASHBOARD_ROLES = frozenset({PRINCIPAL, REGISTRAR, BURSAR, TEACHER, SUPPORT})
+FINANCE_ROLES = frozenset({PRINCIPAL, BUSINESS_MANAGER})
+DASHBOARD_ROLES = frozenset(
+    {
+        PRINCIPAL,
+        REGISTRAR,
+        VP_INSTRUCTION,
+        VP_STUDENT_AFFAIRS,
+        VP_ADMINISTRATION,
+        BUSINESS_MANAGER,
+        TEACHER,
+        SUPPORT,
+    }
+)
 METHOD_KEYS = (
     ("lonestar_mtn_momo", "Lonestar MTN MoMo"),
     ("orange_money", "Orange Money"),

@@ -45,8 +45,11 @@ OFFICE_ROLES = frozenset(
 READ_ROLES = frozenset(
     {
         RoleMembership.Role.PRINCIPAL,
+        RoleMembership.Role.VICE_PRINCIPAL_INSTRUCTION,
+        RoleMembership.Role.VICE_PRINCIPAL_STUDENT_AFFAIRS,
+        RoleMembership.Role.VICE_PRINCIPAL_ADMINISTRATION,
         RoleMembership.Role.REGISTRAR,
-        RoleMembership.Role.BURSAR,
+        RoleMembership.Role.BUSINESS_MANAGER,
         RoleMembership.Role.TEACHER,
         RoleMembership.Role.SUPPORT_STAFF,
     }
@@ -98,6 +101,7 @@ def students_for_actor(memberships):
     query = Student.objects.select_related(
         "campus",
         "current_classroom__grade_level__division",
+        "current_classroom__department",
         "current_classroom__homeroom_teacher",
         "last_homeroom_teacher",
         "welfare",
@@ -113,36 +117,25 @@ def students_for_actor(memberships):
         invoice_prefetch(),
         clearance_prefetch(),
     )
-    if roles.intersection(
+    office = frozenset(
         {
             RoleMembership.Role.PRINCIPAL,
+            RoleMembership.Role.VICE_PRINCIPAL_INSTRUCTION,
+            RoleMembership.Role.VICE_PRINCIPAL_STUDENT_AFFAIRS,
+            RoleMembership.Role.VICE_PRINCIPAL_ADMINISTRATION,
             RoleMembership.Role.REGISTRAR,
-            RoleMembership.Role.BURSAR,
+            RoleMembership.Role.BUSINESS_MANAGER,
             RoleMembership.Role.SUPPORT_STAFF,
         }
-    ):
+    )
+    if roles.intersection(office):
         campus_ids = [
             row.campus_id
             for row in memberships
-            if row.role
-            in {
-                RoleMembership.Role.PRINCIPAL,
-                RoleMembership.Role.REGISTRAR,
-                RoleMembership.Role.BURSAR,
-                RoleMembership.Role.SUPPORT_STAFF,
-            }
-            and row.campus_id is not None
+            if row.role in office and row.campus_id is not None
         ]
         school_wide = any(
-            row.campus_id is None
-            and row.role
-            in {
-                RoleMembership.Role.PRINCIPAL,
-                RoleMembership.Role.REGISTRAR,
-                RoleMembership.Role.BURSAR,
-                RoleMembership.Role.SUPPORT_STAFF,
-            }
-            for row in memberships
+            row.campus_id is None and row.role in office for row in memberships
         )
         if school_wide or not campus_ids:
             return query
@@ -464,6 +457,17 @@ def student_payload(student):
         "campus_name": student.campus.name,
         "classroom_id": str(classroom.pk) if classroom else None,
         "classroom_name": classroom.display_name if classroom else None,
+        "session": classroom.session if classroom else None,
+        "department_id": (
+            str(classroom.department_id)
+            if classroom and classroom.department_id
+            else None
+        ),
+        "department_name": (
+            classroom.department.name
+            if classroom and classroom.department_id
+            else None
+        ),
         "division": division.name if division else None,
         "division_id": str(division.pk) if division else None,
         "grade": grade.name if grade else None,
