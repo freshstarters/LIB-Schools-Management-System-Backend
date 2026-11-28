@@ -42,7 +42,7 @@ PERIOD_SEMESTER = {
     "P6": 2,
     "SEM2_EXAM": 2,
 }
-BURSAR_FIELDS = frozenset(
+BUSINESS_MANAGER_FIELDS = frozenset(
     {
         "lrd_per_usd",
         "pass_threshold",
@@ -92,7 +92,7 @@ CAMPUSES = (
         "name": "Sinkor Main Campus",
         "address": "Tubman Boulevard, Sinkor, Monrovia",
         "catchment_zone": "Sinkor & Central",
-        "lead_staff": "Dr. Samuel Kollie",
+        "lead_staff": "Satoru Gojo",
         "grades": tuple(f"Grade {number}" for number in range(1, 13)),
     },
     {
@@ -266,7 +266,7 @@ def year_payload(year, periods):
 
 def update_settings(actor_memberships, payload, config):
     if not _is_principal(actor_memberships):
-        extra = set(payload) - BURSAR_FIELDS
+        extra = set(payload) - BUSINESS_MANAGER_FIELDS
         if extra:
             raise EnvelopeError(
                 403,

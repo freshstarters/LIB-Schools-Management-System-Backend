@@ -6,7 +6,14 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from core.helpers.idempotency import enforce_unmatched_since, run_idempotent
-from core.helpers.permissions import BURSAR, PRINCIPAL, REGISTRAR, HasSchoolRole
+from core.helpers.permissions import (
+    BUSINESS_MANAGER,
+    PRINCIPAL,
+    REGISTRAR,
+    VP_ADMINISTRATION,
+    VP_INSTRUCTION,
+    HasSchoolRole,
+)
 from core.service.auth import public_config, user_from_bearer
 from demo.models import AcademicYear, Campus, GradeLevel, SchoolConfig
 from demo.service.school_service import (
@@ -25,9 +32,11 @@ from demo.service.school_service import (
     year_payload,
 )
 
-READ_ROLES = frozenset({PRINCIPAL, REGISTRAR, BURSAR})
+READ_ROLES = frozenset(
+    {PRINCIPAL, REGISTRAR, VP_INSTRUCTION, VP_ADMINISTRATION, BUSINESS_MANAGER}
+)
 PRINCIPAL_ONLY = frozenset({PRINCIPAL})
-SETTINGS_WRITE = frozenset({PRINCIPAL, BURSAR})
+SETTINGS_WRITE = frozenset({PRINCIPAL, BUSINESS_MANAGER})
 
 
 class _SchoolView(APIView):

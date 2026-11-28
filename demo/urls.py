@@ -20,6 +20,7 @@ from demo.views.attendance import (
     AttendanceUnlockView,
 )
 from demo.views.dashboard import DashboardView, SearchView
+from demo.views.departments import DepartmentDetailView, DepartmentListView
 from demo.views.settings import (
     AcademicYearDetailView,
     AcademicYearListView,
@@ -85,6 +86,12 @@ urlpatterns = [
         name="demo-academic-year-detail",
     ),
     path("grade-levels/", GradeLevelListView.as_view(), name="demo-grade-levels"),
+    path("departments/", DepartmentListView.as_view(), name="demo-departments"),
+    path(
+        "departments/<uuid:department_id>/",
+        DepartmentDetailView.as_view(),
+        name="demo-department-detail",
+    ),
     path("integrations/status/", IntegrationStatusView.as_view(), name="demo-integration-status"),
     path("subjects/", SubjectListView.as_view(), name="demo-subjects"),
     path("classes/", ClassroomListView.as_view(), name="demo-classes"),
