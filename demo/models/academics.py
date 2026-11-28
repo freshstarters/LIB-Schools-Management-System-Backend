@@ -29,6 +29,10 @@ class Subject(models.Model):
 
 
 class Classroom(models.Model):
+    class Session(models.TextChoices):
+        MORNING = "morning", "Morning"
+        EVENING = "evening", "Evening"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     campus = models.ForeignKey(
         "demo.Campus",
@@ -46,6 +50,18 @@ class Classroom(models.Model):
         related_name="classrooms",
     )
     section_name = models.CharField(max_length=32)
+    session = models.CharField(
+        max_length=16,
+        choices=Session.choices,
+        default=Session.MORNING,
+    )
+    department = models.ForeignKey(
+        "demo.Department",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="classrooms",
+    )
     homeroom_teacher = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,
@@ -63,8 +79,20 @@ class Classroom(models.Model):
         constraints = [
             models.UniqueConstraint(
                 fields=["campus", "academic_year", "grade_level", "section_name"],
-                name="one_classroom_section_per_campus_year_grade",
-            )
+                condition=models.Q(department__isnull=True),
+                name="one_classroom_section_without_department",
+            ),
+            models.UniqueConstraint(
+                fields=[
+                    "campus",
+                    "academic_year",
+                    "grade_level",
+                    "section_name",
+                    "department",
+                ],
+                condition=models.Q(department__isnull=False),
+                name="one_classroom_section_with_department",
+            ),
         ]
 
     def __str__(self):
@@ -75,10 +103,14 @@ class Classroom(models.Model):
         grade = self.grade_level.name
         section = self.section_name.strip()
         if grade.startswith("Grade ") and section and len(section) <= 8:
-            return f"{grade}{section}"
-        if section:
-            return f"{grade} {section}"
-        return grade
+            base = f"{grade}{section}"
+        elif section:
+            base = f"{grade} {section}"
+        else:
+            base = grade
+        if self.department_id and self.department is not None:
+            return f"{base} · {self.department.name}"
+        return base
 
 
 class ClassSubjectAssignment(models.Model):
@@ -153,8 +185,8 @@ class TimetableSlot(models.Model):
                 name="one_slot_per_classroom_day_period",
             ),
             models.CheckConstraint(
-                condition=models.Q(period_number__gte=1, period_number__lte=8),
-                name="timetable_period_between_1_and_8",
+                condition=models.Q(period_number__gte=1, period_number__lte=6),
+                name="timetable_period_between_1_and_6",
             ),
         ]
 

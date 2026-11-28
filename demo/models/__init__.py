@@ -22,6 +22,7 @@ from demo.models.people import (
 from demo.models.school import (
     AcademicYear,
     Campus,
+    Department,
     Division,
     GradeLevel,
     MarkingPeriod,
@@ -40,6 +41,7 @@ __all__ = [
     "ClassSubjectAssignment",
     "Classroom",
     "ConductNote",
+    "Department",
     "Division",
     "ExamClearance",
     "GradeLevel",

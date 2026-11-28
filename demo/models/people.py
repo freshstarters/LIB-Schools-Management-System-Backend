@@ -154,8 +154,20 @@ class ConductNote(models.Model):
 class StaffProfile(models.Model):
     class Role(models.TextChoices):
         PRINCIPAL = "principal", "Principal"
+        VICE_PRINCIPAL_INSTRUCTION = (
+            "vice_principal_instruction",
+            "Vice Principal for Instruction",
+        )
+        VICE_PRINCIPAL_STUDENT_AFFAIRS = (
+            "vice_principal_student_affairs",
+            "Vice Principal for Student Affairs",
+        )
+        VICE_PRINCIPAL_ADMINISTRATION = (
+            "vice_principal_administration",
+            "Vice Principal for Administration",
+        )
         REGISTRAR = "registrar", "Registrar"
-        BURSAR = "bursar", "Bursar"
+        BUSINESS_MANAGER = "business_manager", "Business Manager"
         TEACHER = "teacher", "Teacher"
         SUPPORT_STAFF = "support_staff", "Support Staff"
 
