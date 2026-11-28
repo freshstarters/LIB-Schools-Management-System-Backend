@@ -275,6 +275,7 @@ class AccessTests(TestCase):
         fresh = self._token()
         accepted = post_json(self.client, ACCEPT, {"token": fresh, "password": NEW_PASSWORD})
         self.assertEqual(accepted.status_code, 200, accepted.content)
+        self.assertFalse(accepted.json()["user"]["password_change_required"])
         self.assertIn("access", accepted.json())
         self.assertTrue(self.client.cookies["refresh_demo"].value)
         reused = post_json(self.client, ACCEPT, {"token": fresh, "password": NEW_PASSWORD})
@@ -326,14 +327,17 @@ class AccessTests(TestCase):
         self.assertEqual(PasswordResetToken.objects.filter(user=user).count(), 1)
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, ["ada@gojo.test"])
-        self.assertFalse(Log.objects.filter(channel=Log.Channel.SMS).exists())
+        sms = Log.objects.filter(channel=Log.Channel.SMS)
+        self.assertEqual(sms.count(), 1)
+        self.assertEqual(sms.get().status, Log.Status.UNCONFIGURED)
+        self.assertEqual(sms.get().recipient, "+231770123456")
 
     def test_registrar_cannot_grant_a_bursar(self):
         registrar = _staff("beatrice.toe@gojo.test", "registrar")
         response = self._invite(registrar, "money@gojo.test", "business_manager")
         self.assertEqual(response.status_code, 403)
         teacher = self._invite(registrar, "class@gojo.test", "teacher")
-        self.assertEqual(teacher.status_code, 201, teacher.content)
+        self.assertEqual(teacher.status_code, 403)
 
     def test_active_account_gains_a_role_without_a_token(self):
         principal = _staff("samuel.kollie@gojo.test", "principal")

@@ -127,6 +127,53 @@ class MeView(_DoorView):
         return Response({"user": public_user(user)})
 
 
+class PasswordChangeView(_DoorView):
+    def post(self, request):
+        enforce_csrf(request)
+        expected = "demo" if self.door == DOOR_DEMO else "core"
+        user = user_from_bearer(request, expected)
+        from core.service.accounts import change_own_password
+
+        change_own_password(
+            user=user,
+            current_password=request.data.get("current_password"),
+            new_password=request.data.get("new_password"),
+        )
+        return Response({"user": public_user(user)})
+
+
+class AccountPasswordResetView(_DoorView):
+    def post(self, request, user_id):
+        enforce_csrf(request)
+        expected = "demo" if self.door == DOOR_DEMO else "core"
+        actor = user_from_bearer(request, expected)
+        school = self._school(request)
+        from core.models import User
+        from core.service.accounts import set_office_password, staff_send_reset_link
+        from core.service.auth import _door_matches
+
+        target = User.objects.filter(pk=user_id).first()
+        if target is None or not _door_matches(self.door, target, school):
+            raise EnvelopeError(404, "not_found", "Account not found.")
+        mode = request.data.get("mode") or "password"
+        if mode == "link":
+            return Response(
+                staff_send_reset_link(
+                    actor=actor,
+                    target=target,
+                    door=self.door,
+                    school=school,
+                )
+            )
+        set_office_password(
+            actor=actor,
+            target=target,
+            password=request.data.get("password"),
+            login_alias=request.data.get("username"),
+        )
+        return Response({"user": public_user(target)})
+
+
 class ConfigView(APIView):
     authentication_classes = []
     permission_classes = []
@@ -182,7 +229,7 @@ def _login_body(data):
     password = data.get("password", "")
     errors = {}
     if not isinstance(login, str) or not login.strip():
-        errors["login"] = ["Enter an email or phone number."]
+        errors["login"] = ["Enter an email, phone, student ID, staff ID, or username."]
     if not isinstance(password, str) or password == "":
         errors["password"] = ["Enter a password."]
     if errors:

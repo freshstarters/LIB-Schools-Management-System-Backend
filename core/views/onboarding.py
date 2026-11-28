@@ -101,6 +101,7 @@ class InviteAcceptView(_RecoveryView):
             token=request.data.get("token"),
             password=request.data.get("password"),
             id_token=request.data.get("id_token"),
+            username=request.data.get("username"),
         )
         return _session_response(user, access, raw)
 

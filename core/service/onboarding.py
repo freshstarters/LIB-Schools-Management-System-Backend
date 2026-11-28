@@ -127,7 +127,7 @@ def revoke_invite(*, actor, door, school, invite_id):
                 user.delete()
 
 
-def accept_invite(*, door, school, token, password, id_token):
+def accept_invite(*, door, school, token, password, id_token, username=None):
     _password, has_google = _accept_shape(password, id_token)
     row = _invite_row(token)
     if row is None or not _user_in_door(door, row.user, school):
@@ -136,6 +136,17 @@ def accept_invite(*, door, school, token, password, id_token):
     if row.used_at is not None or row.expires_at <= now:
         raise EnvelopeError(400, "invite_invalid", INVITE_INVALID)
     user = row.user
+    roles = set(user.memberships.values_list("role", flat=True))
+    if RoleMembership.Role.PARENT in roles:
+        from core.service.accounts import validate_login_alias
+
+        alias = validate_login_alias(
+            username if username not in (None, "") else user.login_alias,
+            door=door,
+            school=school,
+            exclude_user_id=user.pk,
+        )
+        user.login_alias = alias
     if has_google:
         _bind_google(user, id_token)
         if not user.has_usable_password():
@@ -143,9 +154,13 @@ def accept_invite(*, door, school, token, password, id_token):
     else:
         _set_validated_password(user, password)
     user.is_active = True
-    user.save(update_fields=["password", "is_active"])
+    user.password_change_required = False
+    user.save(
+        update_fields=["password", "is_active", "password_change_required", "login_alias"]
+    )
     row.used_at = now
     row.save(update_fields=["used_at"])
+    revoke_all_sessions(user)
     return user, start_session(user)
 
 
@@ -207,7 +222,8 @@ def confirm_password_reset(*, door, school, token, password):
     if row.used_at is not None or row.expires_at <= now or not row.user.is_active:
         raise EnvelopeError(400, "reset_invalid", RESET_INVALID)
     _set_validated_password(row.user, password)
-    row.user.save(update_fields=["password"])
+    row.user.password_change_required = False
+    row.user.save(update_fields=["password", "password_change_required"])
     row.used_at = now
     row.save(update_fields=["used_at"])
     revoke_all_sessions(row.user)
@@ -357,16 +373,26 @@ def _send_reset(user):
         token_hash=_hash(raw),
         expires_at=timezone.now() + timedelta(hours=RESET_HOURS),
     )
-    deliver(
-        recipient=user.email,
-        subject="Reset your password",
-        body=(
-            f"Your password reset token is {raw}. "
-            f"It expires in {RESET_HOURS} hour and can be used once.\n"
-            f"{_frontend_link(user, '/reset-password', raw)}"
-        ),
-        user=user,
+    body = (
+        f"Your password reset token is {raw}. "
+        f"It expires in {RESET_HOURS} hour and can be used once.\n"
+        f"{_frontend_link(user, '/reset-password', raw)}"
     )
+    if user.email:
+        deliver(
+            recipient=user.email,
+            subject="Reset your password",
+            body=body,
+            user=user,
+        )
+    if user.phone:
+        deliver(
+            recipient=user.phone,
+            subject="Reset your password",
+            body=body,
+            channel="sms",
+            user=user,
+        )
     return {"detail": RESET_RESPONSE}
 
 

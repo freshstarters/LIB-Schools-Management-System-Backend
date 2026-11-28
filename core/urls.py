@@ -2,11 +2,13 @@ from django.urls import path
 
 from core.service.auth import DOOR_PLATFORM, DOOR_SCHOOL
 from core.views.auth import (
+    AccountPasswordResetView,
     ConfigView,
     GoogleView,
     LoginView,
     LogoutView,
     MeView,
+    PasswordChangeView,
     RefreshView,
     SessionDetailView,
     SessionsView,
@@ -39,6 +41,16 @@ urlpatterns = [
     path("auth/refresh/", RefreshView.as_view(door=DOOR_SCHOOL), name="auth-refresh"),
     path("auth/logout/", LogoutView.as_view(door=DOOR_SCHOOL), name="auth-logout"),
     path("auth/me/", MeView.as_view(door=DOOR_SCHOOL), name="auth-me"),
+    path(
+        "auth/password/",
+        PasswordChangeView.as_view(door=DOOR_SCHOOL),
+        name="auth-password-change",
+    ),
+    path(
+        "auth/accounts/<uuid:user_id>/reset-password/",
+        AccountPasswordResetView.as_view(door=DOOR_SCHOOL),
+        name="auth-account-reset-password",
+    ),
     path("auth/invites/", InviteCreateView.as_view(door=DOOR_SCHOOL), name="auth-invites"),
     path(
         "auth/invites/accept/",

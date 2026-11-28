@@ -30,7 +30,19 @@ ROLE_ORDER = (
     STUDENT,
 )
 SCHOOL_ROLES = frozenset(role for role in ROLE_ORDER if role != PLATFORM)
-REGISTRAR_GRANT = frozenset({TEACHER, SUPPORT, PARENT, STUDENT})
+REGISTRAR_GRANT = frozenset({PARENT, STUDENT})
+PROTECTED_RESET_ROLES = frozenset(
+    {
+        PRINCIPAL,
+        VP_INSTRUCTION,
+        VP_STUDENT_AFFAIRS,
+        VP_ADMINISTRATION,
+        REGISTRAR,
+        BUSINESS_MANAGER,
+    }
+)
+REGISTRAR_RESET_ROLES = frozenset({PARENT, STUDENT})
+VP_ADMIN_RESET_ROLES = frozenset({TEACHER, SUPPORT})
 
 READ = "read"
 CREATE = "create"
@@ -259,6 +271,29 @@ def actor_can_grant(actor, role):
     if PLATFORM in held or PRINCIPAL in held:
         return True
     return REGISTRAR in held and role in REGISTRAR_GRANT
+
+
+def actor_can_reset_password(actor, target):
+    """Whether the actor may reset the target account password in this school."""
+    if actor.pk == target.pk:
+        return False
+    if actor.app_scope != target.app_scope:
+        return False
+    if actor.school_id != target.school_id:
+        return False
+    held = set(actor.memberships.values_list("role", flat=True))
+    target_roles = set(target.memberships.values_list("role", flat=True))
+    if not target_roles:
+        return PRINCIPAL in held or PLATFORM in held
+    if target_roles & PROTECTED_RESET_ROLES:
+        return PRINCIPAL in held or PLATFORM in held
+    if PRINCIPAL in held or PLATFORM in held:
+        return True
+    if REGISTRAR in held and target_roles <= REGISTRAR_RESET_ROLES:
+        return True
+    if VP_ADMINISTRATION in held and target_roles <= VP_ADMIN_RESET_ROLES:
+        return True
+    return False
 
 
 def campus_matches(memberships, allowed_roles, campus_id):
