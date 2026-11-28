@@ -28,6 +28,8 @@ class Student(models.Model):
         related_name="demo_student",
     )
     full_name = models.CharField(max_length=160)
+    phone = models.CharField(max_length=20, blank=True, default="")
+    email = models.EmailField(blank=True, default="")
     campus = models.ForeignKey(
         "demo.Campus",
         on_delete=models.PROTECT,
@@ -203,7 +205,7 @@ class StaffProfile(models.Model):
     )
     qualifications = models.TextField(blank=True)
     phone = models.CharField(max_length=20, blank=True)
-    email = models.EmailField()
+    email = models.EmailField(blank=True, default="")
     employment_status = models.CharField(
         max_length=16,
         choices=EmploymentStatus.choices,
@@ -233,9 +235,10 @@ class GuardianProfile(models.Model):
         related_name="demo_guardian",
     )
     full_name = models.CharField(max_length=160)
-    phone = models.CharField(max_length=20)
+    phone = models.CharField(max_length=20, blank=True, default="")
     whatsapp_phone = models.CharField(max_length=20, blank=True)
-    email = models.EmailField()
+    email = models.EmailField(blank=True, default="")
+    portal_username = models.CharField(max_length=32, blank=True, default="")
     residential_zone = models.CharField(max_length=120, blank=True)
     occupation = models.CharField(max_length=120, blank=True)
     sms_consent = models.BooleanField(default=False)
