@@ -45,7 +45,7 @@ The backend repository serves a **dual-product architecture** on a single Django
 - **Academic Calendar:** One Academic Year (e.g., `2026/2027`, September–June) divided into **2 Semesters** and **6 Marking Periods**:
   - Semester 1: `Period 1`, `Period 2`, `Period 3`, plus `Semester 1 Exam`
   - Semester 2: `Period 4`, `Period 5`, `Period 6`, plus `Semester 2 Exam`
-- **Daily Bell Schedule:** `1st Period` through `8th Period` daily slots per classroom, with uncovered slot detection and teacher substitution.
+- **Daily Bell Schedule:** `1st Period` through `6th Period` daily slots per classroom (Morning and Evening clocks), with uncovered slot detection and teacher substitution.
 - **Currency Standard:** **LRD (Liberian Dollar) primary** across invoices, fee schedules, payment ledgers, and SMS wallets, paired with a top-bar **`+ USD` reference toggle** backed by a school-configured exchange rate (e.g., `1 USD = 192 LRD`). Payments may be tendered in LRD or USD and are normalized into the ledger with an immutable FX rate snapshot.
 - **Phone Standard:** Liberian E.164 format `+231` (e.g., `+23177xxxxxxx`, `+23188xxxxxxx`, `+23155xxxxxxx`) normalized on input and used for login, guardian pickup verification, SMS, and WhatsApp.
 
@@ -194,7 +194,7 @@ All acceptance criteria are uniquely numbered (`AC-01` through `AC-72`) so `docs
 
 ### 4.8 Classes, MoE Subjects & Weekly Timetable
 - **AC-32 (Classrooms & Subject Allocation):** Manage classrooms per campus and academic year (e.g., `Nursery A`, `Grade 6A`, `Grade 12 Science`), homeroom teacher, room capacity, and Liberia MoE core + elective subjects (Mathematics, English Language, General Science, Physics, Chemistry, Biology, Social Studies, Liberian History, Literature, Economics, French, Computer Science, WAEC Practical Labs) with assigned subject teachers.
-- **AC-33 (Weekly 8-Period Timetable):** Interactive Monday–Friday × `1st Period` through `8th Period` timetable grid per classroom and per teacher. Prevents double-booking a teacher or room in the same day/period slot (`400 Bad Request` with conflict details).
+- **AC-33 (Weekly 6-Period Timetable):** Interactive Monday–Friday × `1st Period` through `6th Period` timetable grid per classroom and per teacher, using that classroom’s Morning or Evening clock. Prevents double-booking a teacher or room in the same day/period slot (`400 Bad Request` with conflict details).
 - **AC-34 (Uncovered Bell Slot Detection & Substitution):** Identifies any bell slot where the assigned teacher is absent/unassigned for the day and allows Principal/Registrar to assign a substitute teacher for that date, logging the substitution and updating the dashboard count.
 
 ### 4.9 Daily Attendance Register
@@ -255,7 +255,7 @@ All acceptance criteria are uniquely numbered (`AC-01` through `AC-72`) so `docs
   - School announcements & SMS/WhatsApp consent toggle
   - Submit/track Parent Inquiries (billing, welfare, academic) directed to Principal/Registrar/Business Manager.
 - **AC-59 (Student Portal):** Authenticated students see a portal scoped strictly to themselves:
-  - Weekly 8-period class timetable for their morning or evening session
+  - Weekly 6-period class timetable for their morning or evening session
   - Attendance record
   - Period/Semester grades & downloadable PDF Report Cards (once published)
   - Borrowed library books & due dates

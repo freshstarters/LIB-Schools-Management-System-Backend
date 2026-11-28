@@ -115,13 +115,13 @@
   - Updating grading weights rejects payloads not summing to 100%.
   - Non-Principal/Bursar roles receive `403` on Settings writes.
 
-### S2.2 — Classes, MoE Subjects, Weekly 8-Period Timetable & Substitutions (`demo`)
-- **Goal:** Build classroom/section management, Liberia MoE core & WAEC lab subjects, the Monday–Friday `1st Period`–`8th Period` weekly timetable with conflict detection, and daily teacher substitution tracking, wiring the `Classes & Timetable` pane.
+### S2.2 — Classes, MoE Subjects, Weekly 6-Period Timetable & Substitutions (`demo`)
+- **Goal:** Build classroom/section management, Liberia MoE core & WAEC lab subjects, the Monday–Friday `1st Period`–`6th Period` weekly timetable with conflict detection, and daily teacher substitution tracking, wiring the `Classes & Timetable` pane.
 - **Repos:** Backend (`demo`), Frontend
 - **PRD Acceptance:** AC-32, AC-33, AC-34
 - **SCOPE:** Milestone M2
 - **Deliverables:**
-  - `demo/models/academics.py`: `Subject` (code, name, division, is_core, is_waec_lab), `Classroom` (campus, academic_year, grade_level, section_name, homeroom_teacher, capacity), `ClassSubjectAssignment`, `TimetableSlot` (classroom, day_of_week, period_number `1..8`, subject, teacher, room_label), `TeacherSubstitution` (slot, date, substitute_teacher, reason).
+  - `demo/models/academics.py`: `Subject` (code, name, division, is_core, is_waec_lab), `Classroom` (campus, academic_year, grade_level, section_name, homeroom_teacher, capacity), `ClassSubjectAssignment`, `TimetableSlot` (classroom, day_of_week, period_number `1..6`, subject, teacher, room_label), `TeacherSubstitution` (slot, date, substitute_teacher, reason).
   - Conflict validation in `demo/service/timetable_service.py` preventing teacher or room double-booking on the same day/period, plus uncovered-slot detection query.
   - Endpoints: `/api/demo/v1/classes/`, `/subjects/`, `/timetable/`, `/timetable/uncovered/`, `/timetable/substitutions/`.
   - Wire `ClassesScreen` with `Classrooms` and `Weekly Timetable` subtabs, classroom inspector drawer, slot editor modal, and uncovered-slot substitute assignment.
@@ -419,7 +419,7 @@
 - **SCOPE:** Milestone M6
 - **Deliverables:**
   - Portal APIs: `GET /api/demo/v1/portal/student/me/` (overview, timetable, attendance, published grades, WAEC readiness if Grade 9/12, active library loans, PDF materials for the student's grade and department, invoices, receipts, exam clearance, assigned bus route & stops, announcements) and PDF report card download (only for published/locked periods).
-  - Frontend `StudentPortalLayout` displaying weekly 8-period timetable, attendance summary, grades & downloadable report cards, borrowed books with due dates, PDF materials with view and download, a fees card, bus route card, and announcements.
+  - Frontend `StudentPortalLayout` displaying weekly 6-period timetable, attendance summary, grades & downloadable report cards, borrowed books with due dates, PDF materials with view and download, a fees card, bus route card, and announcements.
 - **Reviewer Checks:**
   - Student cannot view unpublished/draft grades or access any staff/parent/other-student endpoints (`403`).
   - A student sees their own invoice balance and cannot void a receipt.

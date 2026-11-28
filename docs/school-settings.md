@@ -1,16 +1,17 @@
 # School settings
 
-Gojo Institute keeps one school profile, a campus list, and an academic calendar. The client reads and writes them at `/api/demo/v1/`.
+Gojo Institute keeps one school profile, a campus list, an academic calendar, and a senior-high department catalog. The client reads and writes them at `/api/demo/v1/`.
 
 ## Who can change what
 
-| Action | Principal | Registrar | Bursar | Other roles |
-|---|---|---|---|---|
-| Read settings, campuses, academic years, grade levels, and integration health | Yes | Yes | Yes | No |
-| Change the school name, MoE registration code, campuses, academic years, and the active marking period | Yes | No | No | No |
-| Change the LRD per USD rate, pass threshold, honor-roll threshold, and grading weights | Yes | No | Yes | No |
+| Action | Principal | Administration | Business Manager | Registrar | Other roles |
+|---|---|---|---|---|---|
+| Read settings, campuses, academic years, grade levels, departments, and integration health | Yes | Yes | Yes | Yes | No |
+| Change the school name, MoE registration code, campuses, academic years, and the active marking period | Yes | No | No | No | No |
+| Change the LRD per USD rate, pass threshold, honor-roll threshold, and grading weights | Yes | No | Yes | No | No |
+| Create / rename / delete senior-high departments | Yes | Rename only | No | No | No |
 
-A Bursar request that includes any Principal-only field is rejected and saves nothing. Creating or deleting a campus or an academic year is Principal-only.
+Administration is the Vice Principal for Administration. A Business Manager request that includes any Principal-only field is rejected and saves nothing. Creating or deleting a campus or an academic year is Principal-only. Administration may rename an existing department and cannot create or delete one.
 
 ## Profile and calendar
 
@@ -24,7 +25,11 @@ The two grading weights must sum to 100. The exchange rate must be greater than 
 
 `GET /api/demo/v1/grade-levels/` lists Nursery, ABC, K1, K2, and Grade 1 through Grade 12. Each row includes `division_id` and the division display name.
 
-Gojo divisions and subjects are seeded demo rows. Settings has no catalog tab. `GET /api/demo/v1/subjects/` is read-only; staff change which subjects a class takes through `PUT /api/demo/v1/classes/<id>/subjects/`. Division and subject create, update, and delete live on the general product at `/api/v1/divisions/` and `/api/v1/subjects/`.
+## Senior-high departments
+
+`GET` / `POST /api/demo/v1/departments/`, and `GET`, `PATCH`, and `DELETE /api/demo/v1/departments/<id>/`, manage the catalog used by Grade 10–12 classes. Seeded names are General Science, General Arts, Business, Technical & Vocational, Home Economics, Agriculture, and Visual Arts. A school may rename or add a department. Deleting a department that still has classrooms is rejected.
+
+Gojo divisions and subjects are seeded demo rows. Settings has no catalog tab beyond departments. `GET /api/demo/v1/subjects/` is read-only; staff change which subjects a class takes through `PUT /api/demo/v1/classes/<id>/subjects/`. Division and subject create, update, and delete live on the general product at `/api/v1/divisions/` and `/api/v1/subjects/`.
 
 The seeded profile is Gojo Institute, academic year 2026/2027, active Period 2, rate 192 LRD per 1 USD, pass 70, honor roll 85, and weights 60 and 40. Campuses are Sinkor Main Campus (Grades 1–12), Paynesville Campus (Grades 1–12), and Gardnersville Campus (Nursery, ABC, K1, and K2).
 
@@ -34,4 +39,4 @@ The seeded profile is Gojo Institute, academic year 2026/2027, active Period 2, 
 
 ## Local population
 
-`python manage.py seed_gojo_demo` still creates the four staff logins when `DEBUG` is true and `SEED_GOJO_PASSWORD` is set. It also creates campus logins: 400 students and 12 teachers at Gardnersville, 2,400 students and 80 teachers at Paynesville, and 1,800 students and 60 teachers at Sinkor. Grace Johnson is the thirteenth Gardnersville teacher. Display names come from a fixed name pool and may repeat. Emails do not. Running the command again does not duplicate rows and does not change an existing password or display name.
+`python manage.py seed_gojo_demo` still creates the staff logins when `DEBUG` is true and `SEED_GOJO_PASSWORD` is set. It also creates campus logins: 400 students and 12 teachers at Gardnersville, 2,400 students and 80 teachers at Paynesville, and 1,800 students and 60 teachers at Sinkor. Grace Johnson is the thirteenth Gardnersville teacher. Display names come from a fixed name pool and may repeat. Emails do not. Running the command again does not duplicate rows and does not change an existing password or display name.

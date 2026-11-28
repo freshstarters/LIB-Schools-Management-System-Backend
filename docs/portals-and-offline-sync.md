@@ -12,12 +12,12 @@ Authenticated parents and guardians access a streamlined interface scoped to the
 - **Attendance and timetable**: Displays daily roll-call records (Present, Absent, Tardy, Excused), homeroom contact information, and daily transportation stops.
 - **Academic evaluations**: Displays 6-period evaluation scores, semester examination averages, and class rank, alongside an official printable report card preview.
 - **Tuition ledger and payments**: Itemizes billed tuition against verified payments received, displaying the outstanding balance in Liberian Dollars (LRD) with optional United States Dollar (USD) reference, and offers direct checkout via mobile money.
-- **Notices and inquiries**: Shows campus announcements and allows guardians to submit direct inquiry notes to teachers, bursars, or administrators.
+- **Notices and inquiries**: Shows campus announcements and allows guardians to submit direct inquiry notes to teachers, the business manager, or administrators.
 
 ### Student portal
 
 Authenticated students access a read-only portal:
-- An 8-period weekly schedule with subject titles, room assignments, and instructor names.
+- A 6-period weekly schedule for their morning or evening session with subject titles, room assignments, and instructor names.
 - Term progress reports and grade averages.
 - Issued library book loans with barcodes, checkout dates, and due dates.
 - Transportation assignment details including assigned route number and pickup stop times.

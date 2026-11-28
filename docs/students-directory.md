@@ -4,18 +4,20 @@ Gojo Institute keeps the student roster, welfare & authorized pickup list, and c
 
 ## Who can do what
 
-| Action | Principal | Registrar | Bursar / Support | Teacher |
-|---|---|---|---|---|
-| List / open students | Yes | Yes | Yes (read) | Assigned classrooms only |
-| Enroll / update profile / withdraw | Yes | Yes | No | No |
-| Welfare & authorized pickup | Yes | Yes | Read | Homeroom teacher of that student (or `last_homeroom_teacher` after withdraw) |
-| Conduct notes | Yes | Yes | Read | Assigned classrooms only; otherwise `403` |
+| Action | Principal | Registrar | Student Affairs | Business Manager / Support / Instruction / Administration | Teacher |
+|---|---|---|---|---|---|
+| List / open students | Yes | Yes | Yes | Yes (read) | Assigned classrooms only |
+| Enroll / update profile / withdraw | Yes | Yes | No | No | No |
+| Welfare & authorized pickup | Yes | Yes | Yes | Read | Homeroom teacher of that student (or `last_homeroom_teacher` after withdraw) |
+| Conduct notes | Yes | Yes | Yes | Read | Assigned classrooms only; otherwise `403` |
+
+Student Affairs is the Vice Principal for Student Affairs.
 
 Assigned classrooms match the Classes pane rule: homeroom, subject teacher, or timetable teacher.
 
 ## Student records
 
-`POST /api/demo/v1/students/` enrolls a student (full name, campus, classroom, date of birth, gender; catchment optional). The server allocates a unique `GI-YYYY-NNNN` code for the Monrovia calendar year. The Enroll Student modal starts the Campus select on the signed-in user's campus when their highest role is campus-scoped; a school-wide membership keeps the first campus in the list.
+`POST /api/demo/v1/students/` enrolls a student (full name, campus, classroom, date of birth, gender; catchment optional). The server allocates a unique `GI-YYYY-NNNN` code for the Monrovia calendar year. The student's session follows their classroom (`morning` or `evening`). Grade 10–12 students inherit the classroom department. The Enroll Student modal starts the Campus select on the signed-in user's campus when their highest role is campus-scoped; a school-wide membership keeps the first campus in the list.
 
 Statuses: `active`, `honor_roll`, `at_risk`, `withdrawn`, `graduated`. WAEC candidacy is a separate `is_waec_candidate` flag (Grade 9 / Grade 12 only; cleared when the classroom is not those grades).
 

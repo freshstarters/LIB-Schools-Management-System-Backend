@@ -40,9 +40,9 @@ If `GOOGLE_OAUTH_CLIENT_ID` or `GOOGLE_OAUTH_CLIENT_SECRET` is blank, the endpoi
 
 ## Roles
 
-An account can hold more than one role. A permission check passes when any of those roles allows the action. The access token still carries one `role` string, the highest of `platform_super_admin`, `principal`, `registrar`, `bursar`, `teacher`, `support_staff`, `parent`, and `student`. An account with no role sends an empty string. `platform_super_admin` belongs only on a platform account.
+An account can hold more than one role. A permission check passes when any of those roles allows the action. The access token still carries one `role` string, the highest of `platform_super_admin`, `principal`, `vice_principal_instruction`, `vice_principal_student_affairs`, `vice_principal_administration`, `registrar`, `business_manager`, `teacher`, `support_staff`, `parent`, and `student`. An account with no role sends an empty string. `platform_super_admin` belongs only on a platform account.
 
-`GET` and writes on divisions and subjects allow the principal, registrar, bursar, and teacher to read. Only the principal and registrar may write. Everyone else, including a token with no role, receives `403`.
+`GET` and writes on divisions and subjects allow the principal, registrar, business manager, and teacher to read. Only the principal and registrar may write. Everyone else, including a token with no role, receives `403`.
 
 ## Invites
 
@@ -76,11 +76,14 @@ Request, confirm, and invite accept are limited to 5 requests per minute per IP 
 
 ## Local seed
 
-`python manage.py seed_gojo_demo` creates four active Gojo accounts when `DEBUG` is true and `SEED_GOJO_PASSWORD` is set:
+`python manage.py seed_gojo_demo` creates Gojo staff accounts when `DEBUG` is true and `SEED_GOJO_PASSWORD` is set:
 
-- `samuel.kollie@gojo.test`, Dr. Samuel Kollie, principal
+- `satoru.gojo@gojo.test`, Satoru Gojo, principal
 - `beatrice.toe@gojo.test`, Beatrice Toe, registrar
-- `joseph.freeman@gojo.test`, Joseph Freeman, bursar
+- `joseph.freeman@gojo.test`, Joseph Freeman, business manager
+- `demiz.kweh@gojo.test`, Demiz Kweh, vice principal for instruction
+- `roberts.kumeh@gojo.test`, Roberts Kumeh, vice principal for student affairs
+- `wallace.dolo@gojo.test`, Wallace Dolo, vice principal for administration
 - `grace.johnson@gojo.test`, Grace Johnson, teacher
 
 Running it again does not duplicate rows, and it does not change an existing password or display name. The same command also creates the campus student and teacher logins described in School settings. The password stays in `.env`.

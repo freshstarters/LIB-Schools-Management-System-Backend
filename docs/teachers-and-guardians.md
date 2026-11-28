@@ -4,19 +4,20 @@ Gojo Institute keeps the faculty directory and guardian contacts at `/api/demo/v
 
 ## Who can do what
 
-| Action | Principal | Registrar | Bursar | Teacher | Support |
-|---|---|---|---|---|---|
-| List / open staff | Yes | Yes | Yes | Yes | Yes |
-| Create / update / invite / deactivate staff | Yes | No | No | No | No |
-| List / open guardians | Yes | Yes | Yes | Assigned classrooms only | Yes |
-| Create / update / link / invite / deactivate guardians | Yes | Yes | No | No | No |
-| Family balance line | Yes | Yes | Yes | Hidden | Hidden |
+| Action | Principal | Administration | Registrar | Business Manager | Teacher | Support |
+|---|---|---|---|---|---|---|
+| List / open staff | Yes | Yes | Yes | Yes | Yes | Yes |
+| Create staff | Yes | No | No | No | No | No |
+| Update / invite / deactivate staff | Yes | Yes | No | No | No | No |
+| List / open guardians | Yes | No | Yes | Yes | Assigned classrooms only | Yes |
+| Create / update / link / invite / deactivate guardians | Yes | No | Yes | No | No | No |
+| Family balance line | Yes | No | Yes | Yes | Hidden | Hidden |
 
-A parent account may read and patch only their own guardian profile through the API. This story does not add the Parents pane to the parent role.
+Administration is the Vice Principal for Administration. Instruction and Student Affairs may list staff and cannot edit a staff record. A parent account may read and patch only their own guardian profile through the API. This story does not add the Parents pane to the parent role.
 
 ## Staff records
 
-`POST /api/demo/v1/teachers/` creates a staff profile. The server allocates a unique `STF-YYYY-NNNN` code. Fields: full name, portal role (`principal`, `registrar`, `bursar`, `teacher`, `support_staff`), optional job title, optional school division (Early Childhood, Elementary, Junior High, Senior High), optional campus, qualifications, required `+231` phone, required email, employment status.
+`POST /api/demo/v1/teachers/` creates a staff profile. The server allocates a unique `STF-YYYY-NNNN` code. Fields: full name, portal role (`principal`, `vice_principal_instruction`, `vice_principal_student_affairs`, `vice_principal_administration`, `registrar`, `business_manager`, `teacher`, `support_staff`), optional job title, optional school division (Early Childhood, Elementary, Junior High, Senior High), optional campus, qualifications, required `+231` phone, required email, employment status.
 
 The staff backfill leaves the phone blank when the account has no phone, and clears a shared placeholder from rows it already created. The directory shows an em dash for a blank phone. Creating a staff profile through the API still requires a real `+231` phone.
 
@@ -30,7 +31,7 @@ Soft-deactivation sets employment to `inactive` and disables the linked login wh
 
 `POST /api/demo/v1/parents/` creates a guardian. Relationship lives on each child link (`mother`, `father`, `guardian`, `uncle`, `aunt`, `other`), with an optional note only when relationship is `other`. Flags: `is_primary` (at most one per student; the first link becomes primary when none exists) and `is_financial_responsible` (more than one allowed). New guardians default to `sms_consent=false` and `email_consent=true`. Existing guardians keep their stored SMS consent values. The Parents inspector exposes both consent toggles; absence alerts for Daily Attendance honor them per channel.
 
-`family_balance_lrd` is `null` until fee invoices exist. The Children tab still shows the Family balance line as `—` for principal, registrar, and bursar.
+`family_balance_lrd` is `null` until fee invoices exist. The Children tab still shows the Family balance line as `—` for principal, registrar, and business manager.
 
 Deactivating a guardian mirrors staff: status `inactive`, login disabled, child links kept. A new child link to an inactive guardian returns `400`.
 
