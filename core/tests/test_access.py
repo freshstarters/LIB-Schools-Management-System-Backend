@@ -48,53 +48,69 @@ SPEC = {
     "dashboard": {
         "platform_super_admin": "R",
         "principal": "R",
+        "vice_principal_instruction": "R",
+        "vice_principal_student_affairs": "R",
+        "vice_principal_administration": "R",
         "registrar": "R",
-        "bursar": "R",
+        "business_manager": "R",
         "teacher": "own-read",
         "support_staff": "own-read",
     },
     "students": {
         "principal": "CRUD",
         "registrar": "CRUD",
-        "bursar": "R",
+        "vice_principal_instruction": "R",
+        "vice_principal_student_affairs": "RW",
+        "vice_principal_administration": "R",
+        "business_manager": "R",
         "teacher": "own-write",
         "support_staff": "R",
         "parent": "own-read",
         "student": "own-read",
     },
-    "admissions": {"principal": "CRUD", "registrar": "CRUD", "bursar": "R"},
+    "admissions": {"principal": "CRUD", "registrar": "CRUD", "business_manager": "R"},
     "fees": {
         "principal": "R+approve",
         "registrar": "R",
-        "bursar": "CRUD",
+        "business_manager": "CRUD",
         "parent": "own-pay",
+        "student": "own-pay",
     },
     "classes": {
         "principal": "CRUD",
-        "registrar": "CRUD",
-        "bursar": "R",
+        "registrar": "R",
+        "vice_principal_instruction": "CRUD",
+        "vice_principal_student_affairs": "R",
+        "vice_principal_administration": "R",
+        "business_manager": "R",
         "teacher": "own-read",
         "parent": "own-read",
         "student": "own-read",
     },
     "attendance": {
         "principal": "CRUD",
-        "registrar": "CRUD",
+        "registrar": "R",
+        "vice_principal_instruction": "R",
+        "vice_principal_student_affairs": "CRUD",
         "teacher": "own-write",
         "parent": "own-read",
         "student": "own-read",
     },
     "gradebook": {
         "principal": "CRUD+lock",
-        "registrar": "CRUD+lock",
+        "registrar": "R",
+        "vice_principal_instruction": "CRUD+lock",
+        "vice_principal_student_affairs": "R",
         "teacher": "own-write",
         "parent": "own-read",
         "student": "own-read",
     },
     "waec": {
         "principal": "CRUD",
-        "registrar": "CRUD",
-        "bursar": "RW",
+        "registrar": "R",
+        "vice_principal_instruction": "CRUD",
+        "vice_principal_student_affairs": "R",
+        "business_manager": "RW",
         "teacher": "own-read",
         "parent": "own-read",
         "student": "own-read",
@@ -102,6 +118,7 @@ SPEC = {
     "report_cards": {
         "principal": "CRUD",
         "registrar": "CRUD",
+        "vice_principal_instruction": "R",
         "teacher": "own-read",
         "parent": "own-read",
         "student": "own-read",
@@ -109,14 +126,18 @@ SPEC = {
     "staff": {
         "principal": "CRUD",
         "registrar": "R",
-        "bursar": "R",
+        "vice_principal_instruction": "R",
+        "vice_principal_student_affairs": "R",
+        "vice_principal_administration": "RW",
+        "business_manager": "R",
         "teacher": "R",
         "support_staff": "R",
     },
     "guardians": {
         "principal": "CRUD",
         "registrar": "CRUD",
-        "bursar": "R",
+        "vice_principal_student_affairs": "R",
+        "business_manager": "R",
         "teacher": "own-read",
         "support_staff": "R",
         "parent": "own-write",
@@ -124,6 +145,8 @@ SPEC = {
     "library": {
         "principal": "CRUD",
         "registrar": "R",
+        "vice_principal_instruction": "R",
+        "vice_principal_student_affairs": "R",
         "teacher": "R",
         "support_staff": "CRUD",
         "parent": "own-read",
@@ -140,7 +163,10 @@ SPEC = {
     "announcements": {
         "principal": "CRUD+topup",
         "registrar": "CRU",
-        "bursar": "R+topup",
+        "vice_principal_instruction": "R",
+        "vice_principal_student_affairs": "R",
+        "vice_principal_administration": "CRU",
+        "business_manager": "R+topup",
         "teacher": "R",
         "support_staff": "R",
         "parent": "R",
@@ -149,15 +175,25 @@ SPEC = {
     "ai": {
         "principal": "R",
         "registrar": "R",
-        "bursar": "R",
+        "vice_principal_instruction": "R",
+        "vice_principal_student_affairs": "R",
+        "business_manager": "R",
         "teacher": "own-read",
     },
-    "settings": {"principal": "CRUD", "registrar": "R", "bursar": "RW"},
+    "settings": {
+        "principal": "CRUD",
+        "registrar": "R",
+        "vice_principal_administration": "RW",
+        "business_manager": "RW",
+    },
     "audit": {
         "platform_super_admin": "R",
         "principal": "R",
         "registrar": "R",
-        "bursar": "R",
+        "vice_principal_instruction": "R",
+        "vice_principal_student_affairs": "R",
+        "vice_principal_administration": "R",
+        "business_manager": "R",
     },
 }
 PLAIN = {
@@ -222,7 +258,7 @@ class AccessTests(TestCase):
         pending = post_json(
             self.client,
             INVITE,
-            self._body("new.teacher@gojo.test", "bursar"),
+            self._body("new.teacher@gojo.test", "business_manager"),
             HTTP_AUTHORIZATION=bearer_for(principal, "principal"),
         )
         self.assertEqual(pending.status_code, 400)
@@ -294,7 +330,7 @@ class AccessTests(TestCase):
 
     def test_registrar_cannot_grant_a_bursar(self):
         registrar = _staff("beatrice.toe@gojo.test", "registrar")
-        response = self._invite(registrar, "money@gojo.test", "bursar")
+        response = self._invite(registrar, "money@gojo.test", "business_manager")
         self.assertEqual(response.status_code, 403)
         teacher = self._invite(registrar, "class@gojo.test", "teacher")
         self.assertEqual(teacher.status_code, 201, teacher.content)
@@ -302,12 +338,12 @@ class AccessTests(TestCase):
     def test_active_account_gains_a_role_without_a_token(self):
         principal = _staff("samuel.kollie@gojo.test", "principal")
         teacher = _staff("grace.johnson@gojo.test", "teacher")
-        added = self._invite(principal, teacher.email, "bursar")
+        added = self._invite(principal, teacher.email, "business_manager")
         self.assertEqual(added.status_code, 200, added.content)
         self.assertIsNone(added.json()["invite_id"])
         self.assertEqual(added.json()["delivery"], "none")
-        self.assertTrue(teacher.memberships.filter(role="bursar").exists())
-        duplicate = self._invite(principal, teacher.email, "bursar")
+        self.assertTrue(teacher.memberships.filter(role="business_manager").exists())
+        duplicate = self._invite(principal, teacher.email, "business_manager")
         self.assertEqual(duplicate.status_code, 400)
         self.assertEqual(duplicate.json()["code"], "role_exists")
 
@@ -547,9 +583,9 @@ class AccessTests(TestCase):
                     os.environ.pop("SEED_GOJO_PASSWORD", None)
                 else:
                     os.environ["SEED_GOJO_PASSWORD"] = old
-        self.assertEqual(User.objects.filter(app_scope=User.AppScope.DEMO).count(), 4756)
-        user = User.objects.get(email="samuel.kollie@gojo.test")
-        self.assertEqual(user.display_name, "Dr. Samuel Kollie")
+        self.assertEqual(User.objects.filter(app_scope=User.AppScope.DEMO).count(), 4759)
+        user = User.objects.get(email="satoru.gojo@gojo.test")
+        self.assertEqual(user.display_name, "Satoru Gojo")
         self.assertTrue(user.check_password(NEW_PASSWORD))
         user.set_password(PASSWORD)
         user.display_name = "Changed"

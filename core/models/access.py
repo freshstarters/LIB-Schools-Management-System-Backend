@@ -17,8 +17,11 @@ class RoleMembership(models.Model):
     class Role(models.TextChoices):
         PLATFORM_SUPER_ADMIN = "platform_super_admin"
         PRINCIPAL = "principal"
+        VICE_PRINCIPAL_INSTRUCTION = "vice_principal_instruction"
+        VICE_PRINCIPAL_STUDENT_AFFAIRS = "vice_principal_student_affairs"
+        VICE_PRINCIPAL_ADMINISTRATION = "vice_principal_administration"
         REGISTRAR = "registrar"
-        BURSAR = "bursar"
+        BUSINESS_MANAGER = "business_manager"
         TEACHER = "teacher"
         SUPPORT_STAFF = "support_staff"
         PARENT = "parent"

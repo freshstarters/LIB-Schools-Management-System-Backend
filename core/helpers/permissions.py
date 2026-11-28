@@ -6,8 +6,11 @@ from core.models.access import RoleMembership
 
 PLATFORM = RoleMembership.Role.PLATFORM_SUPER_ADMIN
 PRINCIPAL = RoleMembership.Role.PRINCIPAL
+VP_INSTRUCTION = RoleMembership.Role.VICE_PRINCIPAL_INSTRUCTION
+VP_STUDENT_AFFAIRS = RoleMembership.Role.VICE_PRINCIPAL_STUDENT_AFFAIRS
+VP_ADMINISTRATION = RoleMembership.Role.VICE_PRINCIPAL_ADMINISTRATION
 REGISTRAR = RoleMembership.Role.REGISTRAR
-BURSAR = RoleMembership.Role.BURSAR
+BUSINESS_MANAGER = RoleMembership.Role.BUSINESS_MANAGER
 TEACHER = RoleMembership.Role.TEACHER
 SUPPORT = RoleMembership.Role.SUPPORT_STAFF
 PARENT = RoleMembership.Role.PARENT
@@ -16,8 +19,11 @@ STUDENT = RoleMembership.Role.STUDENT
 ROLE_ORDER = (
     PLATFORM,
     PRINCIPAL,
+    VP_INSTRUCTION,
+    VP_STUDENT_AFFAIRS,
+    VP_ADMINISTRATION,
     REGISTRAR,
-    BURSAR,
+    BUSINESS_MANAGER,
     TEACHER,
     SUPPORT,
     PARENT,
@@ -36,7 +42,7 @@ TOPUP = "topup"
 PAY = "pay"
 ACTIONS = (READ, CREATE, UPDATE, DELETE, LOCK, APPROVE, TOPUP, PAY)
 
-CATALOG_READ = frozenset({PRINCIPAL, REGISTRAR, BURSAR, TEACHER})
+CATALOG_READ = frozenset({PRINCIPAL, REGISTRAR, BUSINESS_MANAGER, TEACHER})
 CATALOG_WRITE = frozenset({PRINCIPAL, REGISTRAR})
 
 
@@ -67,14 +73,20 @@ MATRIX = {
         PLATFORM: _READ,
         PRINCIPAL: _READ,
         REGISTRAR: _READ,
-        BURSAR: _READ,
+        VP_INSTRUCTION: _READ,
+        VP_STUDENT_AFFAIRS: _READ,
+        VP_ADMINISTRATION: _READ,
+        BUSINESS_MANAGER: _READ,
         TEACHER: _scoped(READ),
         SUPPORT: _scoped(READ),
     },
     "students": {
         PRINCIPAL: _CRUD,
         REGISTRAR: _CRUD,
-        BURSAR: _READ,
+        VP_INSTRUCTION: _READ,
+        VP_STUDENT_AFFAIRS: _RW,
+        VP_ADMINISTRATION: _READ,
+        BUSINESS_MANAGER: _READ,
         TEACHER: _scoped(READ, UPDATE),
         SUPPORT: _READ,
         PARENT: _scoped(READ),
@@ -83,40 +95,50 @@ MATRIX = {
     "admissions": {
         PRINCIPAL: _CRUD,
         REGISTRAR: _CRUD,
-        BURSAR: _READ,
+        BUSINESS_MANAGER: _READ,
     },
     "fees": {
         PRINCIPAL: _cell(_READ, _plain(APPROVE)),
         REGISTRAR: _READ,
-        BURSAR: _CRUD,
+        BUSINESS_MANAGER: _CRUD,
         PARENT: _scoped(READ, PAY),
+        STUDENT: _scoped(READ, PAY),
     },
     "classes": {
         PRINCIPAL: _CRUD,
-        REGISTRAR: _CRUD,
-        BURSAR: _READ,
+        REGISTRAR: _READ,
+        VP_INSTRUCTION: _CRUD,
+        VP_STUDENT_AFFAIRS: _READ,
+        VP_ADMINISTRATION: _READ,
+        BUSINESS_MANAGER: _READ,
         TEACHER: _scoped(READ),
         PARENT: _scoped(READ),
         STUDENT: _scoped(READ),
     },
     "attendance": {
         PRINCIPAL: _CRUD,
-        REGISTRAR: _CRUD,
+        REGISTRAR: _READ,
+        VP_INSTRUCTION: _READ,
+        VP_STUDENT_AFFAIRS: _CRUD,
         TEACHER: _scoped(READ, UPDATE),
         PARENT: _scoped(READ),
         STUDENT: _scoped(READ),
     },
     "gradebook": {
         PRINCIPAL: _cell(_CRUD, _plain(LOCK)),
-        REGISTRAR: _cell(_CRUD, _plain(LOCK)),
+        REGISTRAR: _READ,
+        VP_INSTRUCTION: _cell(_CRUD, _plain(LOCK)),
+        VP_STUDENT_AFFAIRS: _READ,
         TEACHER: _scoped(READ, UPDATE),
         PARENT: _scoped(READ),
         STUDENT: _scoped(READ),
     },
     "waec": {
         PRINCIPAL: _CRUD,
-        REGISTRAR: _CRUD,
-        BURSAR: _RW,
+        REGISTRAR: _READ,
+        VP_INSTRUCTION: _CRUD,
+        VP_STUDENT_AFFAIRS: _READ,
+        BUSINESS_MANAGER: _RW,
         TEACHER: _scoped(READ),
         PARENT: _scoped(READ),
         STUDENT: _scoped(READ),
@@ -124,6 +146,7 @@ MATRIX = {
     "report_cards": {
         PRINCIPAL: _CRUD,
         REGISTRAR: _CRUD,
+        VP_INSTRUCTION: _READ,
         TEACHER: _scoped(READ),
         PARENT: _scoped(READ),
         STUDENT: _scoped(READ),
@@ -131,14 +154,18 @@ MATRIX = {
     "staff": {
         PRINCIPAL: _CRUD,
         REGISTRAR: _READ,
-        BURSAR: _READ,
+        VP_INSTRUCTION: _READ,
+        VP_STUDENT_AFFAIRS: _READ,
+        VP_ADMINISTRATION: _RW,
+        BUSINESS_MANAGER: _READ,
         TEACHER: _READ,
         SUPPORT: _READ,
     },
     "guardians": {
         PRINCIPAL: _CRUD,
         REGISTRAR: _CRUD,
-        BURSAR: _READ,
+        VP_STUDENT_AFFAIRS: _READ,
+        BUSINESS_MANAGER: _READ,
         TEACHER: _scoped(READ),
         SUPPORT: _READ,
         PARENT: _scoped(READ, UPDATE),
@@ -146,6 +173,8 @@ MATRIX = {
     "library": {
         PRINCIPAL: _CRUD,
         REGISTRAR: _READ,
+        VP_INSTRUCTION: _READ,
+        VP_STUDENT_AFFAIRS: _READ,
         TEACHER: _READ,
         SUPPORT: _CRUD,
         PARENT: _scoped(READ),
@@ -162,7 +191,10 @@ MATRIX = {
     "announcements": {
         PRINCIPAL: _cell(_CRUD, _plain(TOPUP)),
         REGISTRAR: _CRU,
-        BURSAR: _cell(_READ, _plain(TOPUP)),
+        VP_INSTRUCTION: _READ,
+        VP_STUDENT_AFFAIRS: _READ,
+        VP_ADMINISTRATION: _CRU,
+        BUSINESS_MANAGER: _cell(_READ, _plain(TOPUP)),
         TEACHER: _READ,
         SUPPORT: _READ,
         PARENT: _READ,
@@ -171,19 +203,25 @@ MATRIX = {
     "ai": {
         PRINCIPAL: _READ,
         REGISTRAR: _READ,
-        BURSAR: _READ,
+        VP_INSTRUCTION: _READ,
+        VP_STUDENT_AFFAIRS: _READ,
+        BUSINESS_MANAGER: _READ,
         TEACHER: _scoped(READ),
     },
     "settings": {
         PRINCIPAL: _CRUD,
         REGISTRAR: _READ,
-        BURSAR: _RW,
+        VP_ADMINISTRATION: _RW,
+        BUSINESS_MANAGER: _RW,
     },
     "audit": {
         PLATFORM: _READ,
         PRINCIPAL: _READ,
         REGISTRAR: _READ,
-        BURSAR: _READ,
+        VP_INSTRUCTION: _READ,
+        VP_STUDENT_AFFAIRS: _READ,
+        VP_ADMINISTRATION: _READ,
+        BUSINESS_MANAGER: _READ,
     },
 }
 
