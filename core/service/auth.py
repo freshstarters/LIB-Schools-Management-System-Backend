@@ -217,8 +217,10 @@ def campus_id_for(user):
 def public_user(user):
     return {
         "id": str(user.pk),
-        "email": user.email,
+        "email": user.email or "",
         "phone": user.phone,
+        "login_alias": user.login_alias or "",
+        "password_change_required": bool(user.password_change_required),
         "app_scope": user.app_scope,
         "tenant_slug": tenant_slug_for(user),
         "role": highest_role(user),
@@ -340,8 +342,19 @@ def _match_login(door, login, school):
     try:
         phone = normalize_liberian_phone(text)
     except InvalidLiberianPhone:
+        pass
+    else:
+        return _bucket(door, school).filter(phone=phone).select_related("school").first()
+    alias = text.lower()
+    if not alias:
         return None
-    return _bucket(door, school).filter(phone=phone).select_related("school").first()
+    return (
+        _bucket(door, school)
+        .filter(login_alias__iexact=alias)
+        .exclude(login_alias="")
+        .select_related("school")
+        .first()
+    )
 
 
 def _match_email(door, email, school):
@@ -428,7 +441,8 @@ def _session_entry(row):
         "account": account_kind(user),
         "id": str(user.pk),
         "session_id": str(row.pk),
-        "email": user.email,
+        "email": user.email or "",
+        "login_alias": user.login_alias or "",
         "tenant_slug": tenant_slug_for(user),
         "issued_at": row.created_at.isoformat(),
     }

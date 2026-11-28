@@ -455,6 +455,7 @@ class AuthTests(TestCase):
                 "id": listed.json()["sessions"][0]["id"],
                 "session_id": listed.json()["sessions"][0]["session_id"],
                 "email": "ada@gojo.test",
+                "login_alias": "",
                 "tenant_slug": "",
                 "issued_at": listed.json()["sessions"][0]["issued_at"],
             }

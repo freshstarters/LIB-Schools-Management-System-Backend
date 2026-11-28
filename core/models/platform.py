@@ -151,24 +151,44 @@ class TenantScopedModel(models.Model):
             raise TenantContextError("Cross-tenant write.")
 
 
-def account_username(email, app_scope, school):
+def account_username(email, app_scope, school, *, login_alias=None):
     """Globally unique login key. Callers never type this value."""
-    address = email.strip().lower()
+    if email:
+        address = email.strip().lower()
+        if app_scope == User.AppScope.DEMO:
+            return f"demo:{address}"
+        if school is None:
+            return f"platform:{address}"
+        return f"school:{school.slug}:{address}"
+    alias = (login_alias or "").strip().lower()
+    if not alias:
+        raise ValidationError({"login_alias": "A sign-in id is required without an email."})
     if app_scope == User.AppScope.DEMO:
-        return f"demo:{address}"
+        return f"demo:id:{alias}"
     if school is None:
-        return f"platform:{address}"
-    return f"school:{school.slug}:{address}"
+        return f"platform:id:{alias}"
+    return f"school:{school.slug}:id:{alias}"
 
 
 class UserManager(BaseUserManager):
-    def create_user(self, email, password=None, *, app_scope, school=None, phone=None, **extra):
+    def create_user(
+        self,
+        email=None,
+        password=None,
+        *,
+        app_scope,
+        school=None,
+        phone=None,
+        login_alias=None,
+        **extra,
+    ):
         user = self.model(
-            email=email,
+            email=email or None,
             username="pending",
             app_scope=app_scope,
             school=school,
             phone=phone or None,
+            login_alias=login_alias or "",
             **extra,
         )
         user.set_password(password)
@@ -192,7 +212,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     """One account in Gojo, on the platform, or at a single core school.
 
     The same email may exist once in each bucket. ``username`` is the
-    internal key Django requires. Sign-in uses email or phone.
+    internal key Django requires. Sign-in uses email, phone, or login_alias.
     """
 
     class AppScope(models.TextChoices):
@@ -201,7 +221,9 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     username = models.CharField(max_length=320, unique=True)
-    email = models.EmailField()
+    email = models.EmailField(null=True, blank=True)
+    login_alias = models.CharField(max_length=64, blank=True, default="")
+    password_change_required = models.BooleanField(default=False)
     display_name = models.CharField(max_length=200, blank=True)
     phone = models.CharField(max_length=13, null=True, blank=True)
     app_scope = models.CharField(max_length=8, choices=AppScope.choices)
@@ -219,7 +241,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     objects = UserManager()
 
     USERNAME_FIELD = "username"
-    REQUIRED_FIELDS = ["email"]
+    REQUIRED_FIELDS = []
 
     class Meta:
         constraints = [
@@ -233,20 +255,57 @@ class User(AbstractBaseUser, PermissionsMixin):
                 | models.Q(phone__regex=r"^\+231[0-9]{9}$"),
                 name="user_phone_e164",
             ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(email__isnull=False)
+                    & ~models.Q(email="")
+                )
+                | ~models.Q(login_alias=""),
+                name="user_email_or_login_alias",
+            ),
             models.UniqueConstraint(
                 fields=["email"],
-                condition=models.Q(app_scope="demo"),
+                condition=models.Q(app_scope="demo", email__isnull=False),
                 name="user_demo_email_unique",
             ),
             models.UniqueConstraint(
                 fields=["email"],
-                condition=models.Q(app_scope="core", school__isnull=True),
+                condition=models.Q(
+                    app_scope="core",
+                    school__isnull=True,
+                    email__isnull=False,
+                ),
                 name="user_platform_email_unique",
             ),
             models.UniqueConstraint(
                 fields=["school", "email"],
-                condition=models.Q(app_scope="core", school__isnull=False),
+                condition=models.Q(
+                    app_scope="core",
+                    school__isnull=False,
+                    email__isnull=False,
+                ),
                 name="user_school_email_unique",
+            ),
+            models.UniqueConstraint(
+                fields=["login_alias"],
+                condition=models.Q(app_scope="demo") & ~models.Q(login_alias=""),
+                name="user_demo_login_alias_unique",
+            ),
+            models.UniqueConstraint(
+                fields=["login_alias"],
+                condition=(
+                    models.Q(app_scope="core", school__isnull=True)
+                    & ~models.Q(login_alias="")
+                ),
+                name="user_platform_login_alias_unique",
+            ),
+            models.UniqueConstraint(
+                fields=["school", "login_alias"],
+                condition=(
+                    models.Q(app_scope="core", school__isnull=False)
+                    & ~models.Q(login_alias="")
+                ),
+                name="user_school_login_alias_unique",
             ),
             models.UniqueConstraint(
                 fields=["phone"],
@@ -270,13 +329,16 @@ class User(AbstractBaseUser, PermissionsMixin):
         ]
 
     def __str__(self):
-        return self.email
+        return self.email or self.login_alias or str(self.pk)
 
     def clean(self):
         super().clean()
-        self.email = (self.email or "").strip().lower()
-        if not self.email:
-            raise ValidationError({"email": "Email is required."})
+        self.email = (self.email or "").strip().lower() or None
+        self.login_alias = (self.login_alias or "").strip().lower()
+        if not self.email and not self.login_alias:
+            raise ValidationError(
+                {"email": "Email or a sign-in id is required."}
+            )
         if self.phone:
             try:
                 self.phone = normalize_liberian_phone(self.phone)
@@ -286,14 +348,19 @@ class User(AbstractBaseUser, PermissionsMixin):
             self.phone = None
         if self.app_scope == self.AppScope.DEMO and self.school_id:
             raise ValidationError({"school": "A Gojo account cannot belong to a core school."})
-        self.username = account_username(self.email, self.app_scope, self.school)
+        self.username = account_username(
+            self.email,
+            self.app_scope,
+            self.school,
+            login_alias=self.login_alias,
+        )
 
     def save(self, *args, **kwargs):
         self.full_clean()
         return super().save(*args, **kwargs)
 
     def get_short_name(self):
-        return self.email
+        return self.email or self.login_alias or str(self.pk)
 
 
 class RefreshToken(models.Model):
