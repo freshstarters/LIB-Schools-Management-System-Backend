@@ -421,7 +421,7 @@ def _seed_audit():
     if write_audit_event.__module__:
         pass
     actor = User.objects.filter(
-        memberships__role=RoleMembership.Role.BURSAR,
+        memberships__role=RoleMembership.Role.BUSINESS_MANAGER,
         app_scope=User.AppScope.DEMO,
     ).first()
     principal = User.objects.filter(
@@ -431,7 +431,7 @@ def _seed_audit():
     specs = (
         (
             actor,
-            "bursar",
+            "business_manager",
             "fees",
             "payment_receipt",
             "Recorded tuition payment",
@@ -443,7 +443,7 @@ def _seed_audit():
             "attendance",
             "attendance_session",
             "Locked attendance register",
-            "Dr. Samuel Kollie locked today's attendance register",
+            "Satoru Gojo locked today's attendance register",
         ),
         (
             principal,
@@ -451,7 +451,7 @@ def _seed_audit():
             "students",
             "student",
             "Reviewed catchment distribution",
-            "Dr. Samuel Kollie reviewed Greater Monrovia catchment distribution",
+            "Satoru Gojo reviewed Greater Monrovia catchment distribution",
         ),
     )
     created = 0

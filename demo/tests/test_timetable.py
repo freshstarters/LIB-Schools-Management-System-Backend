@@ -43,7 +43,7 @@ class TimetableTests(TestCase):
         ensure_classrooms()
         self.principal = _person("samuel.kollie@gojo.test", "principal")
         self.registrar = _person("beatrice.toe@gojo.test", "registrar")
-        self.bursar = _person("joseph.freeman@gojo.test", "bursar")
+        self.bursar = _person("joseph.freeman@gojo.test", "business_manager")
         self.teacher_a = _person("grace.johnson@gojo.test", "teacher")
         self.teacher_b = _person("aaron.cooper@gojo.test", "teacher")
         self.teacher_c = _person("victoria.weah@gojo.test", "teacher")
@@ -82,7 +82,13 @@ class TimetableTests(TestCase):
         self.assertEqual(classes.status_code, 200)
         names = {row["name"] for row in classes.json()}
         self.assertIn("Grade 1A", names)
-        self.assertIn("Grade 12B", names)
+        self.assertIn("Grade 12B · General Arts", names)
+        grade_eleven_a = next(row for row in classes.json() if row["name"].startswith("Grade 11A"))
+        self.assertEqual(grade_eleven_a["session"], "evening")
+        self.assertEqual(grade_eleven_a["department_name"], "General Science")
+        grade_nine = next(row for row in classes.json() if row["name"] == "Grade 9A")
+        self.assertIsNone(grade_nine["department_id"])
+        self.assertEqual(grade_nine["session"], "morning")
         self.assertEqual(len(classes.json()), 24)
         rooms = {row["room_label"] for row in classes.json()}
         self.assertEqual(rooms, {f"{n}{s}" for n in range(1, 13) for s in ("A", "B")})
@@ -154,7 +160,7 @@ class TimetableTests(TestCase):
             ABSENCES,
             data={"teacher_id": str(self.teacher_a.pk), "date": today.isoformat(), "reason": "Clinic"},
             content_type="application/json",
-            **_auth(self.registrar, "registrar"),
+            **_auth(self.principal, "principal"),
         )
         self.assertEqual(absence.status_code, 201, absence.content)
         self.assertGreaterEqual(absence.json()["count"], 1)
@@ -262,7 +268,7 @@ class TimetableTests(TestCase):
                 "teacher_id": str(self.teacher_a.pk),
             },
             content_type="application/json",
-            **_auth(self.bursar, "bursar"),
+            **_auth(self.bursar, "business_manager"),
         )
         self.assertEqual(denied.status_code, 403)
 
@@ -273,7 +279,7 @@ class TimetableTests(TestCase):
             data={
                 "classroom_id": str(self.classroom_a.pk),
                 "day_of_week": "friday",
-                "period_number": 9,
+                "period_number": 7,
                 "subject_id": str(self.math.pk),
                 "teacher_id": str(self.teacher_a.pk),
             },

@@ -17,6 +17,11 @@ from demo.models import (
     TeacherSubstitution,
     TimetableSlot,
 )
+from demo.service.period_times import (
+    break_for_session,
+    period_clock,
+    period_times_for_session,
+)
 
 DAYS = tuple(choice[0] for choice in TimetableSlot.Day.choices)
 DAY_LABEL = {choice[0]: choice[1] for choice in TimetableSlot.Day.choices}
@@ -27,8 +32,6 @@ PERIOD_ORDINAL = {
     4: "4th",
     5: "5th",
     6: "6th",
-    7: "7th",
-    8: "8th",
 }
 WEEKDAY_TO_DAY = {
     0: TimetableSlot.Day.MONDAY,
@@ -85,6 +88,8 @@ def assignment_payload(row):
 
 def classroom_payload(classroom, assignments=None):
     grade = classroom.grade_level
+    department = classroom.department
+    session = classroom.session or Classroom.Session.MORNING
     return {
         "id": str(classroom.pk),
         "name": classroom.display_name,
@@ -98,10 +103,15 @@ def classroom_payload(classroom, assignments=None):
             "division": grade.division.name,
         },
         "section_name": classroom.section_name,
+        "session": session,
+        "department_id": None if department is None else str(department.pk),
+        "department_name": None if department is None else department.name,
         "homeroom_teacher": teacher_payload(classroom.homeroom_teacher),
         "capacity": classroom.capacity,
         "room_label": classroom.room_label,
         "enrolled": 0,
+        "period_times": period_times_for_session(session),
+        "break": break_for_session(session),
         "subjects": [
             assignment_payload(row)
             for row in (assignments if assignments is not None else classroom.subject_assignments.select_related("subject__division", "teacher"))
@@ -111,14 +121,19 @@ def classroom_payload(classroom, assignments=None):
 
 
 def slot_payload(slot):
+    session = slot.classroom.session or Classroom.Session.MORNING
+    clock = period_clock(session, slot.period_number) or {}
     return {
         "id": str(slot.pk),
         "classroom_id": str(slot.classroom_id),
         "classroom_name": slot.classroom.display_name,
+        "classroom_session": session,
         "campus_id": str(slot.classroom.campus_id),
         "day_of_week": slot.day_of_week,
         "period_number": slot.period_number,
         "period_label": period_label(slot.period_number),
+        "starts_at": clock.get("starts_at"),
+        "ends_at": clock.get("ends_at"),
         "subject": subject_payload(slot.subject),
         "teacher": teacher_payload(slot.teacher),
         "room_label": slot.room_label,
@@ -170,51 +185,38 @@ def list_teacher_options(campus_id=None):
     ]
 
 
+OFFICE_CLASS_ROLES = frozenset(
+    {
+        RoleMembership.Role.PRINCIPAL,
+        RoleMembership.Role.VICE_PRINCIPAL_INSTRUCTION,
+        RoleMembership.Role.VICE_PRINCIPAL_STUDENT_AFFAIRS,
+        RoleMembership.Role.VICE_PRINCIPAL_ADMINISTRATION,
+        RoleMembership.Role.REGISTRAR,
+        RoleMembership.Role.BUSINESS_MANAGER,
+    }
+)
+
+
 def classrooms_for_actor(memberships):
     roles = {row.role for row in memberships}
     if RoleMembership.Role.PARENT in roles or RoleMembership.Role.STUDENT in roles:
-        if not roles.intersection(
-            {
-                RoleMembership.Role.PRINCIPAL,
-                RoleMembership.Role.REGISTRAR,
-                RoleMembership.Role.BURSAR,
-                RoleMembership.Role.TEACHER,
-            }
-        ):
+        if not roles.intersection(OFFICE_CLASS_ROLES | {RoleMembership.Role.TEACHER}):
             return Classroom.objects.none()
     query = Classroom.objects.select_related(
         "campus",
         "academic_year",
         "grade_level__division",
+        "department",
         "homeroom_teacher",
     ).prefetch_related("subject_assignments__subject__division", "subject_assignments__teacher")
-    if roles.intersection(
-        {
-            RoleMembership.Role.PRINCIPAL,
-            RoleMembership.Role.REGISTRAR,
-            RoleMembership.Role.BURSAR,
-        }
-    ):
+    if roles.intersection(OFFICE_CLASS_ROLES):
         campus_ids = [
             row.campus_id
             for row in memberships
-            if row.role
-            in {
-                RoleMembership.Role.PRINCIPAL,
-                RoleMembership.Role.REGISTRAR,
-                RoleMembership.Role.BURSAR,
-            }
-            and row.campus_id is not None
+            if row.role in OFFICE_CLASS_ROLES and row.campus_id is not None
         ]
         school_wide = any(
-            row.campus_id is None
-            and row.role
-            in {
-                RoleMembership.Role.PRINCIPAL,
-                RoleMembership.Role.REGISTRAR,
-                RoleMembership.Role.BURSAR,
-            }
-            for row in memberships
+            row.campus_id is None and row.role in OFFICE_CLASS_ROLES for row in memberships
         )
         if school_wide or not campus_ids:
             return query
@@ -273,7 +275,16 @@ def create_slot(payload):
         )
         _assert_slot_free(slot)
         slot.save()
-    return slot
+    slot = (
+        TimetableSlot.objects.select_related(
+            "classroom__campus",
+            "classroom__grade_level",
+            "classroom__department",
+            "subject__division",
+            "teacher",
+        ).get(pk=slot.pk)
+    )
+    return slot_payload(slot)
 
 
 def update_slot(slot, payload):
@@ -302,7 +313,16 @@ def update_slot(slot, payload):
     with transaction.atomic():
         _assert_slot_free(slot, exclude_id=slot.pk)
         slot.save()
-    return slot
+    slot = (
+        TimetableSlot.objects.select_related(
+            "classroom__campus",
+            "classroom__grade_level",
+            "classroom__department",
+            "subject__division",
+            "teacher",
+        ).get(pk=slot.pk)
+    )
+    return slot_payload(slot)
 
 
 def delete_slot(slot):
@@ -542,9 +562,9 @@ def _period(raw):
     try:
         value = int(raw)
     except (TypeError, ValueError):
-        _invalid("period_number", "Period must be a number from 1 to 8.")
-    if value < 1 or value > 8:
-        _invalid("period_number", "Period must be a number from 1 to 8.")
+        _invalid("period_number", "Period must be a number from 1 to 6.")
+    if value < 1 or value > 6:
+        _invalid("period_number", "Period must be a number from 1 to 6.")
     return value
 
 

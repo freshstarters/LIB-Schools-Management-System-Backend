@@ -16,9 +16,27 @@ from demo.service.population import population_plan
 from demo.service.school_service import ensure_school_profile
 
 ACCOUNTS = (
-    ("samuel.kollie@gojo.test", "Dr. Samuel Kollie", RoleMembership.Role.PRINCIPAL, None),
+    ("satoru.gojo@gojo.test", "Satoru Gojo", RoleMembership.Role.PRINCIPAL, None),
     ("beatrice.toe@gojo.test", "Beatrice Toe", RoleMembership.Role.REGISTRAR, None),
-    ("joseph.freeman@gojo.test", "Joseph Freeman", RoleMembership.Role.BURSAR, None),
+    ("joseph.freeman@gojo.test", "Joseph Freeman", RoleMembership.Role.BUSINESS_MANAGER, None),
+    (
+        "demiz.kweh@gojo.test",
+        "Demiz Kweh",
+        RoleMembership.Role.VICE_PRINCIPAL_INSTRUCTION,
+        None,
+    ),
+    (
+        "roberts.kumeh@gojo.test",
+        "Roberts Kumeh",
+        RoleMembership.Role.VICE_PRINCIPAL_STUDENT_AFFAIRS,
+        None,
+    ),
+    (
+        "wallace.dolo@gojo.test",
+        "Wallace Dolo",
+        RoleMembership.Role.VICE_PRINCIPAL_ADMINISTRATION,
+        None,
+    ),
     ("grace.johnson@gojo.test", "Grace Johnson", RoleMembership.Role.TEACHER, "gardnersville"),
 )
 BATCH = 500
