@@ -2,7 +2,7 @@
 
 **Platform:** Liberian School Management System — Gojo School (`demo`) & General Multi-Tenant SMS (`core`)
 **Story Ordering:** Execute strictly in heading order (`S1.1`, `S1.2`, ..., `S9.4`). Compatible with `.agent/skills/master-prompts/SKILL.md`.
-**Seed Rule:** Every sprint that adds Gojo features or tables ends with an idempotent `seed_gojo_demo` update covering those rows. A story that introduces tables or dashboard-visible fields is not done until seed creates enough data for manual browser testing. Later stories that already have those tables add panes, writes, and recalculation on them, and still seed any new rows they introduce.
+**Seed Rule:** Sprints 1 and 2 already shipped their local seed. From Sprint 3 on, feature stories add the tables and screens, and the last story of that sprint extends the idempotent DEBUG-only seed so a fresh database has enough rows to click through every new screen. A sprint that adds tables is not ready for manual testing until that closing seed has been run. Later sprints extend the same command when those tables gain new fields. The seed never calls a live payment, SMS, or AI provider.
 **Companion Documents:** `docs/PRD.md`, `docs/SCOPE.md`
 
 ---
@@ -192,9 +192,8 @@
   - Directory search, campus, division, grade, section, status, catchment, and page are part of the pane address, so a refresh restores them.
   - A right-click on a student, staff, or guardian row offers Open Inspector and Copy Record ID. Log Quick Note is student-only and persists as a homeroom conduct note.
   - A linked child in the guardian inspector opens that student's inspector.
-  - Extend `seed_gojo_demo` so catchment zones, today's locked attendance (one homeroom per campus), an uncovered bell slot, invoices/receipts/clearance, WAEC candidates for every active Grade 9 and Grade 12 student, a small set of applicants and library books, and a few audit lines exist for manual testing.
 - **Reviewer Checks:**
-  - After `seed_gojo_demo`, Dashboard renders 100% live database metrics (zero hardcoded fixture numbers) and reacts to the `LRD + USD` topbar toggle.
+  - Dashboard renders 100% live database metrics (zero hardcoded fixture numbers) and reacts to the `LRD + USD` topbar toggle. The rows it reads are loaded by the closing seed story of this sprint.
   - A refresh keeps the directory filters and page, the row menu copies the record id, and a linked child opens that student.
   - Switching `Sem 1` / `P1–P6` / `WAEC` and `Week` / `Month` / `Term` subtabs updates charts cleanly.
   - Global Search respects RBAC (e.g., Teacher never sees Business Manager receipt totals or other classes' students).
@@ -229,6 +228,20 @@
   - The registrar receives `403` when creating a staff account.
   - The Vice Principal for Student Affairs receives `403` when resetting a password.
 
+### S3.5 — Sprint Seed for Attendance, Dashboard, Sessions & Accounts (`demo`)
+- **Goal:** Extend `seed_gojo_demo` after this sprint's tables exist so attendance, the dashboard, departments, sessions, and ID sign-in can be tested in the browser without hand-entering rows.
+- **Repos:** Backend (`demo`)
+- **PRD Acceptance:** AC-17, AC-21, AC-35, AC-70, AC-71
+- **SCOPE:** Milestone M3
+- **Deliverables:**
+  - Idempotent `seed_gojo_demo` adds catchment zones, today's locked attendance for one homeroom on each campus, one uncovered bell slot, invoices, receipts, exam clearance, a WAEC candidate for every active Grade 9 and Grade 12 student, a few applicants, a few library books, and a few audit lines.
+  - Grade 10–12 classes and students receive one department. Classes are Morning or Evening, with evening periods timed from about 5pm.
+  - Local logins exist for the Business Manager and the three vice principals. One student has no email and signs in with a student ID. One parent has no email and no phone and signs in with an office-set username.
+  - Running the command twice does not duplicate rows.
+- **Reviewer Checks:**
+  - After one seed run, the dashboard, today's attendance, and a Grade 11 Evening class are visible with no typed-in rows.
+  - A second run leaves student, invoice, and attendance counts unchanged.
+
 ---
 
 ## Sprint 4 — Liberian Gradebook, WAEC/WASSCE Tracker, PDF Report Cards & Promotion (`demo`)
@@ -254,7 +267,7 @@
 - **PRD Acceptance:** AC-40
 - **SCOPE:** Milestone M4
 - **Deliverables:**
-  - `WaecCandidate` already exists from the Principal Dashboard work. Extend it with any tracker-only fields still missing, recalculate `readiness_status` on fee/mock/lab edits, and keep seed in sync.
+  - `WaecCandidate` already exists from the Principal Dashboard work. Extend it with any tracker-only fields still missing, and recalculate `readiness_status` on fee/mock/lab edits.
   - Endpoints: `/api/demo/v1/waec/candidates/` (list, filter by campus/exam level/readiness, create/update, bulk sync from Grade 9 & Grade 12 rosters).
   - Wire `WAEC / WASSCE Tracker` subtab in `GradesScreen` with readiness KPIs, candidate table, candidate detail modal, and direct deep-link from Principal Dashboard WAEC compliance alerts. The business manager's Grades & WAEC item opens on this subtab. The gradebook subtab is hidden for the business manager, and exam-fee status remains editable there. The Vice Principal for Instruction can update the academic readiness fields.
 - **Reviewer Checks:**
@@ -288,6 +301,21 @@
   - Executing promotion is atomic and idempotent (cannot double-promote a student for the same academic year).
   - Grade 12 passing students transition to `Graduated`; failing students default to `Retained` unless explicitly overridden with an audited reason.
 
+### S4.5 — Sprint Seed for Gradebook, WAEC, Report Cards & Promotion (`demo`)
+- **Goal:** Extend `seed_gojo_demo` after this sprint's tables exist so the gradebook, WAEC tracker, report cards, transcripts, and promotion preview can be opened on real rows.
+- **Repos:** Backend (`demo`)
+- **PRD Acceptance:** AC-37, AC-40, AC-41, AC-42
+- **SCOPE:** Milestone M4
+- **Deliverables:**
+  - Idempotent seed adds Period 1–Period 6 and both semester-exam scores for at least one class, including one locked period and computed term summaries.
+  - Existing Grade 9 and Grade 12 candidates gain mock averages, lab completion, and exam-fee status, with mixed readiness.
+  - Scores are sufficient for one report card and one Grades 10–12 transcript to download with real numbers.
+  - Promotion preview can show Promoted, Retained, and a Grade 12 Graduated outcome from the seeded averages.
+  - Running the command twice does not duplicate grade rows.
+- **Reviewer Checks:**
+  - After one seed run, the gradebook, the WAEC tracker, a report-card download, and the promotion preview all show seeded rows.
+  - A second run leaves score and candidate counts unchanged.
+
 ---
 
 ## Sprint 5 — Admissions, Dual-Currency LRD/USD Finance, Library, Bus Routes, Announcements/SMS & AI (`demo`)
@@ -298,7 +326,7 @@
 - **PRD Acceptance:** AC-29, AC-30, AC-31
 - **SCOPE:** Milestone M5
 - **Deliverables:**
-  - `AdmissionApplicant` already exists from the Principal Dashboard work. Add stages, convert flow, and seed any new applicant rows the pane needs.
+  - `AdmissionApplicant` already exists from the Principal Dashboard work. Add stages and the convert flow.
   - `demo/service/admissions_service.py`: Atomic `convert_applicant_to_student` transaction creating/linking Guardian, creating Student (`GI-YYYY-NNNN`), assigning Classroom, generating annual Fee Invoice, and writing Audit Log.
   - Endpoints: `/api/demo/v1/admissions/` (CRUD + `POST .../stage/` + `POST .../enroll/`).
   - Wire `AdmissionsScreen` with `Board` (5-column Kanban) and `Table` subtabs, search, `+ New Applicant` modal, applicant inspector drawer, and one-click `Enroll Applicant` flow.
@@ -312,7 +340,7 @@
 - **PRD Acceptance:** AC-43, AC-44, AC-45, AC-46, AC-47
 - **SCOPE:** Milestone M5
 - **Deliverables:**
-  - `StudentInvoice`, `PaymentReceipt`, and `ExamClearance` already exist from the Principal Dashboard work. Add `FeeSchedule` (academic_year, campus, division, session [`Morning`, `Evening`], tuition_lrd, registration_id_lrd, uniform_books_lrd, waec_pta_lrd) and any void/override fields still missing; keep seed covering Morning and Evening amounts.
+  - `StudentInvoice`, `PaymentReceipt`, and `ExamClearance` already exist from the Principal Dashboard work. Add `FeeSchedule` (academic_year, campus, division, session [`Morning`, `Evening`], tuition_lrd, registration_id_lrd, uniform_books_lrd, waec_pta_lrd) and any void/override fields still missing.
   - `demo/service/finance_service.py`: Atomic ledger updates with `select_for_update()`, Exam Clearance auto-recalculation, WAEC exam fee status sync, and PDF receipt generator (`GET /api/demo/v1/fees/receipts/<id>.pdf`).
   - Endpoints: `/api/demo/v1/fees/schedules/`, `/fees/invoices/`, `/fees/payments/`, `/fees/payments/<id>/void/`, `/fees/clearance/override/`.
   - Wire `FeesScreen` with `Student Invoices`, `Fee Schedule`, and `Payment Ledger` subtabs, summary stat cards, `Record Payment` modal (with LRD/USD currency toggle & live conversion preview), destructive `Void Receipt` confirm modal, and printable PDF receipt button.
@@ -328,7 +356,7 @@
 - **PRD Acceptance:** AC-51, AC-52
 - **SCOPE:** Milestone M5
 - **Deliverables:**
-  - `LibraryBook` already exists from the Principal Dashboard work. Add `LibraryLoan` (book, borrower_student, borrower_staff, issued_by, issued_at, due_date, returned_at, status [`ISSUED`, `RETURNED`, `OVERDUE`]) and `LibraryMaterial` (title, subject, grade_level, department, pdf file, uploaded_by); keep book seed in sync.
+  - `LibraryBook` already exists from the Principal Dashboard work. Add `LibraryLoan` (book, borrower_student, borrower_staff, issued_by, issued_at, due_date, returned_at, status [`ISSUED`, `RETURNED`, `OVERDUE`]) and `LibraryMaterial` (title, subject, grade_level, department, pdf file, uploaded_by).
   - Atomic issue/return service locking the book row to guarantee `0 <= available_copies <= total_copies`.
   - Endpoints: `/api/demo/v1/library/books/`, `/library/loans/`, `POST /library/loans/<id>/return/`, `/library/materials/`. A teacher uploads a PDF only for a subject they teach. The librarian and the principal can upload any. A student can view and download a file that matches their grade and, from Grade 10, their department.
   - Wire `LibraryScreen` with catalog search, KPI summary cards, quick issue/return controls, `+ Add Book` modal, a PDF materials list with view and download, and overdue filter.
@@ -381,6 +409,22 @@
 - **Reviewer Checks:**
   - With `AI_API_KEY` unset, `/api/demo/v1/ai/assist/` returns `503` and UI renders a non-crashing configuration notice.
   - Teacher AI queries receive only their own assigned classes' summary context — never school-wide business-manager totals.
+
+### S5.7 — Sprint Seed for Admissions, Fees, Library, Buses & Announcements (`demo`)
+- **Goal:** Extend `seed_gojo_demo` after this sprint's tables exist so admissions, fees, the library, bus routes, and announcements can be tested without hand-entering rows. AI stays unconfigured and is not given fake answers.
+- **Repos:** Backend (`demo`)
+- **PRD Acceptance:** AC-29, AC-43, AC-51, AC-53, AC-55
+- **SCOPE:** Milestone M5
+- **Deliverables:**
+  - Applicants sit across Inquiry, Application Submitted, Placement Test, Accepted, Enrolled, and Declined.
+  - Morning and Evening fee schedules exist for the same lines, with the evening amounts lower. Invoices include a partial payment, one voided receipt, and mixed exam clearance.
+  - Library loans include an issued copy and an overdue copy. One PDF matches a Grade 11 subject and department.
+  - Each campus has a bus route with ordered stops and assigned students.
+  - One announcement is published, one is a draft, and the SMS wallet has a balance plus one top-up. No live SMS is sent.
+  - Running the command twice does not duplicate rows.
+- **Reviewer Checks:**
+  - After one seed run, the admissions board, fee schedule, library, bus route, and announcements list all show seeded rows.
+  - A second run leaves applicant, invoice, loan, and announcement counts unchanged.
 
 ---
 
@@ -453,6 +497,21 @@
   - Simulate a `409 Conflict` by modifying a score on the server while offline; verify Conflict Resolution UI resolves cleanly.
   - Verify logout wipes all IndexedDB data immediately.
 
+### S6.6 — Sprint Seed for Portals & Audit (`demo`)
+- **Goal:** Extend `seed_gojo_demo` after the portals exist so a parent and a student can open their own pages on seeded rows, and the audit drawer is not empty.
+- **Repos:** Backend (`demo`)
+- **PRD Acceptance:** AC-58, AC-59, AC-62
+- **SCOPE:** Milestone M6
+- **Deliverables:**
+  - One guardian login is linked to a child who already has attendance, published grades, a fee balance, and an announcement.
+  - One student login can open a timetable, attendance, a published grade, an active library loan, a matching PDF, an invoice, a bus stop, and an announcement.
+  - One parent inquiry is Open.
+  - The audit drawer has rows for the seeded finance, grade, and attendance writes.
+  - Running the command twice does not duplicate rows.
+- **Reviewer Checks:**
+  - After one seed run, the parent portal and the student portal each show the linked child's data with no typed-in rows.
+  - A second run leaves inquiry and audit counts unchanged.
+
 ---
 
 ## Sprint 7 — General Multi-Tenant SMS (`core`) School Domain Parity & Tenant Lifecycle
@@ -496,6 +555,18 @@
 - **Reviewer Checks:**
   - 100% of cross-tenant intrusion attempts return `403` or `404` with zero data leakage in both `shared` and `per_tenant` modes.
   - All 4 `.env` switch combinations pass CI test runs cleanly.
+
+### S7.4 — Sprint Seed for the General Product (`core`)
+- **Goal:** Add a DEBUG-only seed for one local school on `/api/v1/` after the general school domain exists, so that API can be clicked through without hand-entering rows. It does not import `demo` and it does not copy Gojo Academy.
+- **Repos:** Backend (`core`)
+- **PRD Acceptance:** AC-09, AC-17
+- **SCOPE:** Milestone M7
+- **Deliverables:**
+  - Idempotent DEBUG-only command seeds one local general-product school with campuses, classes, staff, students, guardians, today's attendance, grade scores, a WAEC candidate, an applicant, a morning and an evening fee schedule, an invoice, a library book, a bus route, and an announcement.
+  - Running the command twice does not duplicate rows.
+- **Reviewer Checks:**
+  - After one seed run, `/api/v1/` list endpoints for students, classes, invoices, and attendance return rows for that school only.
+  - A second run leaves those counts unchanged.
 
 ---
 
@@ -541,6 +612,20 @@
 - **Reviewer Checks:**
   - Invalid Liberian phone numbers, unknown grade levels, or out-of-range scores (`>100`) are flagged with exact row/column messages before commit.
   - Valid 500-row student CSV imports cleanly without duplicates and generates sequential student codes.
+
+### S8.4 — Sprint Seed for Mobile Money & Imports (`demo` + `core`)
+- **Goal:** Extend the local seeds after this sprint's tables exist so an unpaid invoice can be used to try a payment, and the import screen has a small valid file. The seed does not call MTN MoMo or Orange Money and does not mark an invoice paid.
+- **Repos:** Backend (`demo`, `core`)
+- **PRD Acceptance:** AC-48, AC-68
+- **SCOPE:** Milestone M8
+- **Deliverables:**
+  - Idempotent seed leaves at least one unpaid invoice for the student login and the parent login.
+  - One `MobileMoneyTransaction` is `PENDING` and is not linked to a settled receipt.
+  - A small valid students CSV is available for the import modal. No live gateway is contacted.
+  - Running the command twice does not duplicate the pending transaction.
+- **Reviewer Checks:**
+  - After one seed run, the fees screen shows an unpaid invoice and a pending mobile-money row.
+  - A second run leaves pending-transaction and invoice counts unchanged.
 
 ---
 
@@ -599,3 +684,16 @@
   - P95 latency benchmark passes (< 250ms) with documented query plans.
   - Full backend test suite (`python manage.py test`) and frontend checks (`npm run lint && npm run build`) pass with zero errors.
   - Full offline-to-online browser QA completes with zero unhandled console errors or lost records.
+
+### S9.5 — Sprint Seed for the Platform Console (`core`)
+- **Goal:** Make the platform console reachable on a local database after this sprint. This sprint adds no new school-domain tables; the closing seed only supplies the platform login and confirms the school seeds still load.
+- **Repos:** Backend (`core`)
+- **PRD Acceptance:** AC-69
+- **SCOPE:** Milestone M9
+- **Deliverables:**
+  - DEBUG-only seed creates a platform super admin when that account is missing.
+  - `seed_gojo_demo` and the general-product sample seed still run cleanly against the finished schema.
+- **Reviewer Checks:**
+  - The platform super admin can open `/api/v1/platform/tenants/` on the seeded local database.
+  - A school principal still receives `403` on that endpoint.
+

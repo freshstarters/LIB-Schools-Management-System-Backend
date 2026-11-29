@@ -57,12 +57,14 @@ Missing S3 credentials fail closed with `ImproperlyConfigured`. Run `manage.py` 
 
 The Students pane owns its header. Opening a student navigates to `/students/<id>` so refresh and shared links reopen the same inspector (Profile & Academics, Welfare & Pickup, Conduct & Notes).
 
-## Backfill
+## Seed and backfill
 
-Existing demo `role=student` users are not roster rows until:
+`seed_gojo_demo` calls `backfill_demo_students` after the emailed population, so a fresh seed already has Student rows, homerooms, and round-robin classroom assignments (including all seven Grade 11 departments on Paynesville and Sinkor). It also adds `Satta Kamara` (`GI-<year>-0000`) on Paynesville Grade 11 General Science.
+
+Existing demo `role=student` users that were created without a roster can still be repaired with:
 
 ```bash
 python manage.py backfill_demo_students
 ```
 
-That command is idempotent on `Student.user`. It restores each campus’s seeded `grades_served` (Gardnersville stays Nursery/ABC/K1/K2; Sinkor and Paynesville stay Grades 1–12), creates A/B classrooms only for those grades, removes out-of-scope rooms, assigns campus-matched homeroom teachers, and creates or reassigns Student rows with age-appropriate dates of birth.
+That command is idempotent on `Student.user`. It restores each campus’s seeded `grades_served` (Gardnersville stays Nursery/ABC/K1/K2; Sinkor and Paynesville stay Grades 1–12), creates the seeded classroom pattern for those grades, removes out-of-scope rooms, assigns campus-matched homeroom teachers, and creates or reassigns Student rows with age-appropriate dates of birth.

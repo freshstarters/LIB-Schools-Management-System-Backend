@@ -19,15 +19,15 @@ A classroom’s subject list is the full set of subjects that class’s students
 
 ## Classrooms
 
-`GET` / `POST /api/demo/v1/classes/`, and `GET` / `PATCH` / `DELETE /api/demo/v1/classes/<id>/`, manage sections. Each classroom has a campus, academic year, grade level, section name, session (`morning` or `evening`), optional department (required for Grade 10–12), optional homeroom teacher, capacity, and home room label. The display name is the grade plus section, and for senior high the department (for example `Grade 11A · General Science`).
+`GET` / `POST /api/demo/v1/classes/`, and `GET` / `PATCH` / `DELETE /api/demo/v1/classes/<id>/`, manage sections. Each classroom has a campus, academic year, grade level, section name, session (`morning` or `evening`), optional department (required for Grade 10–12), optional homeroom teacher, capacity, and home room label. The display name is the grade plus section when a section is set, and for senior high the department (for example `Grade 11 · General Science` when the section is blank).
 
-Evening is allowed for Grade 1 through Grade 12. Early childhood grades stay Morning. Nursery through Grade 9 reject a department. Grade 10–12 require one. Section uniqueness is per campus, year, grade, section, and department, so two Grade 11A rooms may exist when their departments differ.
+Evening is allowed for Grade 1 through Grade 12. Early childhood grades stay Morning. Nursery through Grade 9 reject a department. Grade 10–12 require one. Section uniqueness is per campus, year, grade, section, and department, so two Grade 11 rooms may exist when their departments differ.
 
 Deleting a classroom cascades its subject assignments, timetable slots, and substitutions. Teacher absences are not deleted.
 
 `GET /api/demo/v1/classes/teachers/?campus=` lists active demo users with the teacher role for pickers.
 
-The seed creates Paynesville Grades 1–12 sections A and B for the current academic year, with room labels `1A` through `12B`. Grade 10–12 A sections use General Science; B sections use General Arts. Grade 11A is Evening; other seeded rooms are Morning. Sinkor and Gardnersville start with no classrooms.
+`seed_gojo_demo` (and `ensure_classrooms` when Classes opens) builds the seeded pattern: Nursery through Grade 9 keep sections A and B with no department. Grade 10 and Grade 12 on Paynesville and Sinkor are General Science and General Arts with a blank section. Grade 11 on both senior campuses has one class per seeded department (General Science, General Arts, Business, Technical & Vocational, Home Economics, Agriculture, Visual Arts), also with a blank section. The only Evening class is Paynesville Grade 11 General Science; Sinkor has no evening class. Gardnersville keeps its early-childhood A/B rooms.
 
 ## Sessions and period clocks
 

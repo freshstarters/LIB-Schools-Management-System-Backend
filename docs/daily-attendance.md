@@ -49,6 +49,10 @@ Re-alert rules: one pending/dispatched episode per record and channel. Leaving `
 
 SMS delivery uses the shared `deliver(..., channel="sms")` path and fails closed as `NotificationLog.UNCONFIGURED` until the SMS gateway story. Email uses the existing SMTP fail-closed rules.
 
+## Seed
+
+`seed_gojo_demo` locks today’s register for the first classroom with a roster on each campus (Gardnersville Nursery A, Sinkor Grade 1A, and Paynesville Grade 1A under the seeded sort). A second run does not add duplicate attendance records.
+
 ## Frontend
 
 The Attendance pane uses Campus / Classroom / Date selectors (`Select`, `DatePicker`), unmarked draft rows, status pills, optional Late `HH:MM` arrival, remarks, Mark All Present, Save Roll Call, Unlock, and Send absence alerts. A new `Idempotency-Key` is used whenever the draft payload changes after unlock or save.

@@ -17,13 +17,13 @@ Right-click on a student, staff, or guardian row offers Open Inspector and Copy 
 
 ## Seed
 
-`python manage.py seed_gojo_demo` (DEBUG + `SEED_GOJO_PASSWORD`) ends with `seed_dashboard_domain()`:
+`python manage.py seed_gojo_demo` (DEBUG + `SEED_GOJO_PASSWORD`) builds the campus roster first, then ends with `seed_dashboard_domain()`:
 
 - Greater Monrovia catchment zones on active students
-- One locked attendance session per campus for Africa/Monrovia today
-- At least one uncovered bell slot for today
+- One locked attendance session per campus for Africa/Monrovia today (first classroom with a roster on each campus)
+- One uncovered Mathematics bell for the seed school day: today on Monday–Friday, otherwise the next Monday. The absent teacher is a morning homeroom teacher other than the locked register’s teacher. Dashboard alerts still read today, so a weekend check uses the Classes uncovered date for that Monday.
 - One current-year invoice per active student (paid / partial / unpaid mix), matching receipts and exam clearance
 - A `WaecCandidate` row for every active Grade 9 and Grade 12 student
 - A small set of applicants, library books, and audit headlines
 
-Re-running the command is idempotent and refreshes today’s attendance and uncovered slot when the calendar day rolls.
+Re-running the command is idempotent and refreshes today’s attendance and the uncovered slot when the calendar day rolls.
