@@ -65,6 +65,7 @@ def seed_dashboard_domain():
         "applicants": applicants,
         "books": books,
         "audit": audit,
+        "seed_school_day": str(_seed_school_day(today)),
     }
 
 
@@ -85,16 +86,29 @@ def _seed_catchment():
     return updated
 
 
+def _seed_school_day(today):
+    """Today on Monday–Friday; next Monday on Saturday or Sunday."""
+    if today.weekday() < 5:
+        return today
+    return today + timedelta(days=(7 - today.weekday()))
+
+
+def _first_roster_classroom(campus):
+    from demo.service.classroom_seed import classroom_order
+
+    return (
+        Classroom.objects.filter(campus=campus, students__status__in=ROSTER_STATUSES)
+        .distinct()
+        .order_by(*classroom_order())
+        .first()
+    )
+
+
 def _seed_today_attendance(today):
     created_sessions = 0
     created_records = 0
     for campus in Campus.objects.order_by("name"):
-        classroom = (
-            Classroom.objects.filter(campus=campus, students__status__in=ROSTER_STATUSES)
-            .distinct()
-            .order_by("grade_level__sort_order", "section_name")
-            .first()
-        )
+        classroom = _first_roster_classroom(campus)
         if classroom is None:
             continue
         session, made = AttendanceSession.objects.get_or_create(
@@ -146,7 +160,11 @@ def _seed_today_attendance(today):
 
 
 def _seed_uncovered(today):
-    weekday = today.weekday()
+    from demo.models import Subject
+    from demo.service.classroom_seed import classroom_order
+    from demo.service.class_service import ensure_subjects
+
+    seed_day = _seed_school_day(today)
     day_map = {
         0: TimetableSlot.Day.MONDAY,
         1: TimetableSlot.Day.TUESDAY,
@@ -154,41 +172,76 @@ def _seed_uncovered(today):
         3: TimetableSlot.Day.THURSDAY,
         4: TimetableSlot.Day.FRIDAY,
     }
-    day = day_map.get(weekday)
+    day = day_map.get(seed_day.weekday())
     if day is None:
         return 0
-    slot = (
-        TimetableSlot.objects.filter(day_of_week=day, teacher__isnull=False)
-        .select_related("teacher", "classroom")
-        .order_by("period_number")
-        .first()
+
+    locked_teacher_id = None
+    locked_classroom = None
+    for campus in Campus.objects.order_by("name"):
+        classroom = _first_roster_classroom(campus)
+        if classroom is None:
+            continue
+        locked_classroom = classroom
+        locked_teacher_id = classroom.homeroom_teacher_id
+        break
+    if locked_classroom is None:
+        return 0
+
+    morning_rooms = list(
+        Classroom.objects.filter(session=Classroom.Session.MORNING)
+        .exclude(homeroom_teacher__isnull=True)
+        .order_by("campus__code", *classroom_order())
     )
-    if slot is None:
-        template = (
-            TimetableSlot.objects.filter(teacher__isnull=False)
-            .select_related("teacher", "classroom", "subject")
-            .order_by("period_number")
-            .first()
-        )
-        if template is None:
-            return 0
-        slot, _ = TimetableSlot.objects.get_or_create(
-            classroom=template.classroom,
-            day_of_week=day,
-            period_number=template.period_number,
-            defaults={
-                "subject": template.subject,
-                "teacher": template.teacher,
-                "room_label": template.room_label,
-            },
-        )
-        if slot.teacher_id is None:
-            slot.teacher = template.teacher
-            slot.subject = template.subject
-            slot.save(update_fields=["teacher", "subject"])
+    target = None
+    seen_locked = False
+    for classroom in morning_rooms:
+        if classroom.pk == locked_classroom.pk:
+            seen_locked = True
+            continue
+        if not seen_locked:
+            continue
+        if classroom.homeroom_teacher_id == locked_teacher_id:
+            continue
+        target = classroom
+        break
+    if target is None:
+        for classroom in morning_rooms:
+            if classroom.pk == locked_classroom.pk:
+                continue
+            if classroom.homeroom_teacher_id == locked_teacher_id:
+                continue
+            target = classroom
+            break
+    if target is None or target.homeroom_teacher_id is None:
+        return 0
+
+    ensure_subjects()
+    math = Subject.objects.filter(code="mathematics").first()
+    if math is None:
+        return 0
+    slot, _made = TimetableSlot.objects.get_or_create(
+        classroom=target,
+        day_of_week=day,
+        period_number=1,
+        defaults={
+            "subject": math,
+            "teacher": target.homeroom_teacher,
+            "room_label": target.room_label,
+        },
+    )
+    updates = []
+    if slot.teacher_id != target.homeroom_teacher_id:
+        slot.teacher = target.homeroom_teacher
+        updates.append("teacher")
+    if slot.subject_id != math.pk:
+        slot.subject = math
+        updates.append("subject")
+    if updates:
+        slot.save(update_fields=updates)
     TeacherAbsence.objects.update_or_create(
         teacher=slot.teacher,
-        date=today,
+        date=seed_day,
         defaults={"reason": "Seeded uncovered bell for Principal Dashboard"},
     )
     return 1

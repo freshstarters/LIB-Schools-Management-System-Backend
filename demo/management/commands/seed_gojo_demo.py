@@ -5,6 +5,7 @@ import uuid
 
 from django.conf import settings
 from django.contrib.auth.hashers import make_password
+from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
@@ -12,6 +13,7 @@ from core.models import RoleMembership, User
 from core.models.platform import account_username
 from demo.models import Campus
 from demo.service.dashboard_seed import seed_dashboard_domain
+from demo.service.id_accounts_seed import seed_id_accounts
 from demo.service.population import population_plan
 from demo.service.school_service import ensure_school_profile
 
@@ -70,6 +72,9 @@ class Command(BaseCommand):
             self.stdout.write(f"{email} {role}")
         created = _create_population(password, campuses)
         self.stdout.write(f"population {created}")
+        call_command("backfill_demo_students", stdout=self.stdout)
+        ids = seed_id_accounts(password)
+        self.stdout.write(f"id_accounts {ids}")
         dashboard = seed_dashboard_domain()
         self.stdout.write(f"dashboard_seed {dashboard}")
 
