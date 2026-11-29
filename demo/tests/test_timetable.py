@@ -82,16 +82,39 @@ class TimetableTests(TestCase):
         self.assertEqual(classes.status_code, 200)
         names = {row["name"] for row in classes.json()}
         self.assertIn("Grade 1A", names)
-        self.assertIn("Grade 12B · General Arts", names)
-        grade_eleven_a = next(row for row in classes.json() if row["name"].startswith("Grade 11A"))
-        self.assertEqual(grade_eleven_a["session"], "evening")
-        self.assertEqual(grade_eleven_a["department_name"], "General Science")
+        self.assertIn("Grade 12 · General Arts", names)
+        grade_eleven = next(
+            row for row in classes.json() if row["name"] == "Grade 11 · General Science"
+        )
+        self.assertEqual(grade_eleven["session"], "evening")
+        self.assertEqual(grade_eleven["department_name"], "General Science")
         grade_nine = next(row for row in classes.json() if row["name"] == "Grade 9A")
         self.assertIsNone(grade_nine["department_id"])
         self.assertEqual(grade_nine["session"], "morning")
-        self.assertEqual(len(classes.json()), 24)
+        self.assertEqual(len(classes.json()), 29)
         rooms = {row["room_label"] for row in classes.json()}
-        self.assertEqual(rooms, {f"{n}{s}" for n in range(1, 13) for s in ("A", "B")})
+        junior = {f"{n}{s}" for n in range(1, 10) for s in ("A", "B")}
+        senior = {
+            f"{n} {dept}"
+            for n, depts in (
+                (10, ("General Science", "General Arts")),
+                (
+                    11,
+                    (
+                        "General Science",
+                        "General Arts",
+                        "Business",
+                        "Technical & Vocational",
+                        "Home Economics",
+                        "Agriculture",
+                        "Visual Arts",
+                    ),
+                ),
+                (12, ("General Science", "General Arts")),
+            )
+            for dept in depts
+        }
+        self.assertEqual(rooms, junior | senior)
 
     def test_teacher_double_booking_returns_400(self):
         self._set_subjects(

@@ -10,11 +10,12 @@ from django.utils import timezone
 
 from core.models import RoleMembership, User
 from demo.models import AcademicYear, Campus, Classroom, GradeLevel, Student, StudentWelfare
-from demo.service.class_service import DEFAULT_CAPACITY, ensure_subjects
+from demo.service.class_service import ensure_subjects
+from demo.service.classroom_seed import classroom_order, ensure_seeded_classrooms
+from demo.service.id_accounts_seed import satta_student_code
 from demo.service.school_service import CAMPUSES, ensure_school_profile
 from demo.service.student_service import allocate_student_code
 
-SECTIONS = ("A", "B")
 # Typical ages by grade label for Liberian ECE + Grades 1–12.
 GRADE_AGE = {
     "Nursery": (3, 4),
@@ -88,38 +89,8 @@ def _restore_grades_served():
 
 
 def _ensure_campus_classrooms(campus, year):
-    """Create A/B sections only for grades this campus serves."""
-    created = 0
-    grades = list(campus.grades_served.order_by("sort_order"))
-    capacity = 120 if campus.code != "gardnersville" else 60
-    for grade in grades:
-        for section in SECTIONS:
-            room_label = _room_label(grade.name, section)
-            classroom, was_created = Classroom.objects.get_or_create(
-                campus=campus,
-                academic_year=year,
-                grade_level=grade,
-                section_name=section,
-                defaults={
-                    "capacity": max(DEFAULT_CAPACITY, capacity),
-                    "room_label": room_label,
-                    "homeroom_teacher": None,
-                },
-            )
-            if was_created:
-                created += 1
-            else:
-                updates = []
-                if classroom.capacity < capacity:
-                    classroom.capacity = capacity
-                    updates.append("capacity")
-                if classroom.room_label != room_label:
-                    classroom.room_label = room_label
-                    updates.append("room_label")
-                if updates:
-                    updates.append("updated_at")
-                    classroom.save(update_fields=updates)
-    return created
+    """Create the seeded classroom pattern for grades this campus serves."""
+    return ensure_seeded_classrooms(campus, year)
 
 
 def _remove_out_of_scope_classrooms(campus, year):
@@ -162,10 +133,7 @@ def _assign_homeroom_teachers():
                 .order_by("email")
             )
         classrooms = list(
-            Classroom.objects.filter(campus=campus).order_by(
-                "grade_level__sort_order",
-                "section_name",
-            )
+            Classroom.objects.filter(campus=campus).order_by(*classroom_order())
         )
         if not teachers or not classrooms:
             continue
@@ -185,12 +153,15 @@ def _reassign_students_to_campus_classrooms():
         classrooms = list(
             Classroom.objects.filter(campus=campus)
             .select_related("grade_level")
-            .order_by("grade_level__sort_order", "section_name")
+            .order_by(*classroom_order())
         )
         if not classrooms:
             continue
+        reserved = satta_student_code()
         students = list(
-            Student.objects.filter(campus=campus).order_by("student_code")
+            Student.objects.filter(campus=campus)
+            .exclude(student_code=reserved)
+            .order_by("student_code")
         )
         for index, student in enumerate(students):
             classroom = classrooms[index % len(classrooms)]
@@ -240,7 +211,7 @@ def _backfill_students():
         classrooms = list(
             Classroom.objects.filter(campus_id=campus_id)
             .select_related("grade_level")
-            .order_by("grade_level__sort_order", "section_name")
+            .order_by(*classroom_order())
         )
         if not classrooms:
             continue
@@ -264,13 +235,6 @@ def _backfill_students():
                 StudentWelfare.objects.create(student=student)
                 created += 1
     return created
-
-
-def _room_label(grade_name, section):
-    if grade_name.startswith("Grade "):
-        number = grade_name.split(" ", 1)[1]
-        return f"{number}{section}"
-    return f"{grade_name} {section}"
 
 
 def _gender_for_user(user_id):

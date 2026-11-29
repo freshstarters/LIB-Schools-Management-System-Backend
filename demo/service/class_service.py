@@ -59,82 +59,19 @@ def ensure_subjects():
 
 
 def ensure_classrooms():
-    """Paynesville Grades 1–12 sections A and B for the current academic year."""
+    """Paynesville seeded classrooms for the current academic year."""
     ensure_school_profile()
     ensure_subjects()
     ensure_departments()
+    from demo.service.classroom_seed import ensure_seeded_classrooms
+
     campus = Campus.objects.filter(code="paynesville").first()
     year = AcademicYear.objects.filter(is_current=True).first()
     if campus is None or year is None:
         return 0
-    science = Department.objects.filter(name="General Science").first()
-    arts = Department.objects.filter(name="General Arts").first()
-    created = 0
-    for number in range(1, 13):
-        grade = GradeLevel.objects.filter(name=f"Grade {number}").first()
-        if grade is None:
-            continue
-        if not campus.grades_served.filter(pk=grade.pk).exists():
-            continue
-        for section in ("A", "B"):
-            room = f"{number}{section}"
-            department = None
-            session = Classroom.Session.MORNING
-            if number >= 10:
-                department = science if section == "A" else arts
-            if number == 11 and section == "A":
-                session = Classroom.Session.EVENING
-            classroom, was_created = Classroom.objects.get_or_create(
-                campus=campus,
-                academic_year=year,
-                grade_level=grade,
-                section_name=section,
-                defaults={
-                    "capacity": DEFAULT_CAPACITY,
-                    "room_label": room,
-                    "homeroom_teacher": None,
-                    "session": session,
-                    "department": department,
-                },
-            )
-            if was_created:
-                created += 1
-            else:
-                created += _apply_session_department(classroom, session, department)
-    _repair_senior_high_departments(science, arts)
+    created = ensure_seeded_classrooms(campus, year)
     _repair_spaced_room_labels()
     return created
-
-
-def _apply_session_department(classroom, session, department):
-    changed = []
-    if classroom.session != session:
-        classroom.session = session
-        changed.append("session")
-    wanted_id = None if department is None else department.pk
-    if classroom.department_id != wanted_id:
-        classroom.department = department
-        changed.append("department")
-    if not changed:
-        return 0
-    changed.append("updated_at")
-    classroom.save(update_fields=changed)
-    return 0
-
-
-def _repair_senior_high_departments(science, arts):
-    if science is None or arts is None:
-        return
-    rows = Classroom.objects.select_related("grade_level").filter(
-        grade_level__name__in=SENIOR_HIGH,
-        department__isnull=True,
-    )
-    for classroom in rows:
-        department = science if classroom.section_name.strip().upper() == "A" else arts
-        session = classroom.session or Classroom.Session.MORNING
-        if classroom.grade_level.name == "Grade 11" and classroom.section_name.strip().upper() == "A":
-            session = Classroom.Session.EVENING
-        _apply_session_department(classroom, session, department)
 
 
 def _repair_spaced_room_labels():
@@ -143,8 +80,11 @@ def _repair_spaced_room_labels():
         grade_level__name__startswith="Grade "
     )
     for classroom in rows:
-        glued = f"{classroom.grade_level.name}{classroom.section_name}"
-        spaced = f"{classroom.grade_level.name} {classroom.section_name}"
+        section = classroom.section_name.strip()
+        if not section:
+            continue
+        glued = f"{classroom.grade_level.name}{section}"
+        spaced = f"{classroom.grade_level.name} {section}"
         if classroom.room_label == glued:
             classroom.room_label = spaced
             classroom.save(update_fields=["room_label", "updated_at"])

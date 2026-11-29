@@ -169,11 +169,12 @@ class RolesSessionsTests(TestCase):
         grade_eleven = Classroom.objects.get(
             campus=self.paynesville,
             grade_level__name="Grade 11",
-            section_name="A",
+            department__name="General Science",
+            section_name="",
         )
         self.assertEqual(grade_eleven.session, Classroom.Session.EVENING)
         self.assertEqual(grade_eleven.department.name, "General Science")
-        self.assertEqual(grade_eleven.display_name, "Grade 11A · General Science")
+        self.assertEqual(grade_eleven.display_name, "Grade 11 · General Science")
         listed = self.client.get(CLASSES, **_auth(self.principal, "principal"))
         self.assertEqual(listed.status_code, 200)
         evening = next(row for row in listed.json() if row["id"] == str(grade_eleven.pk))
