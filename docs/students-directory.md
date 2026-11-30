@@ -22,7 +22,7 @@ Assigned classrooms match the Classes pane rule: homeroom, subject teacher, or t
 
 The principal or the registrar may open a direct account (`POST /students/<id>/account/` with `password`), send a 72-hour invite when an email is present (`POST /students/<id>/send-invite/`), or reset a password (`POST /students/<id>/reset-password/` with `mode=password` or `mode=link`). Sign-in uses the student ID when no email is set. Portal status is derived: `inactive` (withdrawn or graduated), `invited`, `active`, or `not_invited`.
 
-Statuses: `active`, `honor_roll`, `at_risk`, `withdrawn`, `graduated`. WAEC candidacy is a separate `is_waec_candidate` flag (Grade 9 / Grade 12 only; cleared when the classroom is not those grades).
+Statuses: `active`, `honor_roll`, `at_risk`, `withdrawn`, `graduated`. WAEC candidacy is a separate `is_waec_candidate` flag (Grade 9 / Grade 12 only; cleared when the classroom is not those grades). Once a student has a finished yearly overall in the gradebook, Honor Roll writes `honor_roll`, Pass writes `active`, and Fail writes `at_risk`. Withdrawn and graduated are never rewritten by grades.
 
 Withdraw sets status to `withdrawn`, clears `current_classroom`, and snapshots `last_homeroom_teacher` from the previous homeroom.
 
