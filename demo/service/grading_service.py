@@ -7,6 +7,7 @@ from django.db import transaction
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
 from core.helpers.errors import EnvelopeError
+from core.helpers.idempotency import parse_timestamp
 from core.helpers.permissions import (
     PARENT,
     PRINCIPAL,
@@ -156,19 +157,24 @@ def competition_ranks(values):
 
 
 def semester_average(scores_by_code, codes, marking_weight, exam_weight):
-    """Return a quantized semester average, or None when that semester has not started."""
-    present = [scores_by_code.get(code) for code in codes if scores_by_code.get(code) is not None]
-    if not present:
-        return None
+    """Return a quantized semester average over entered components, or None if unstarted."""
     period_codes = codes[:3]
     exam_code = codes[3]
-    period_total = ZERO
-    for code in period_codes:
-        period_total += scores_by_code.get(code) or ZERO
-    period_mean = period_total / Decimal(3)
-    exam = scores_by_code.get(exam_code) or ZERO
-    raw = period_mean * (marking_weight / HUNDRED) + exam * (exam_weight / HUNDRED)
-    return _quantize(raw)
+    period_present = [
+        scores_by_code[code]
+        for code in period_codes
+        if scores_by_code.get(code) is not None
+    ]
+    exam = scores_by_code.get(exam_code)
+    if not period_present and exam is None:
+        return None
+    if period_present and exam is not None:
+        period_mean = sum(period_present) / Decimal(len(period_present))
+        raw = period_mean * (marking_weight / HUNDRED) + exam * (exam_weight / HUNDRED)
+        return _quantize(raw)
+    if period_present:
+        return _quantize(sum(period_present) / Decimal(len(period_present)))
+    return _quantize(exam)
 
 
 def yearly_average(sem1, sem2):
@@ -410,8 +416,8 @@ def rebuild_subject_summaries(
                     "sem1_avg": None,
                     "sem2_avg": None,
                     "yearly_avg": None,
-                    "rank_value": ZERO,
-                    "standing": SubjectSummary.Standing.FAIL,
+                    "rank_value": None,
+                    "standing": None,
                 }
             )
             continue
@@ -440,7 +446,15 @@ def rebuild_subject_summaries(
         SubjectSummary.objects.filter(classroom=classroom, subject=subject).delete()
         return []
 
-    ranks = competition_ranks([row["rank_value"] for row in summaries])
+    scored_indices = [i for i, row in enumerate(summaries) if row["rank_value"] is not None]
+    scored_ranks = (
+        competition_ranks([summaries[i]["rank_value"] for i in scored_indices])
+        if scored_indices
+        else []
+    )
+    ranks = [None] * len(summaries)
+    for pos, idx in enumerate(scored_indices):
+        ranks[idx] = scored_ranks[pos]
     kept_ids = []
     result = []
     for index, row in enumerate(summaries):
@@ -775,10 +789,20 @@ def get_sheet(query_params, memberships, actor=None):
 
 
 @transaction.atomic
-def save_sheet(payload, memberships, actor):
+def save_sheet(payload, memberships, actor, *, unmatched_since=None):
     roles = _roles(memberships)
     if not roles.intersection(WRITE_ROLES):
         raise PermissionDenied()
+
+    parsed_unmatched = None
+    if unmatched_since:
+        parsed_unmatched = parse_timestamp(str(unmatched_since).strip())
+        if parsed_unmatched is None:
+            raise EnvelopeError(
+                400,
+                "validation_error",
+                "If-Unmatched-Since is not a valid time.",
+            )
 
     classroom_id = _parse_uuid(payload.get("classroom_id"), "classroom_id")
     subject_id = _parse_uuid(payload.get("subject_id"), "subject_id")
@@ -844,6 +868,23 @@ def save_sheet(payload, memberships, actor):
             student_id__in=seen,
         )
     }
+    if parsed_unmatched is not None:
+        conflict = any(row.updated_at > parsed_unmatched for row in existing.values())
+        if conflict:
+            raise EnvelopeError(
+                409,
+                "SYNC_CONFLICT",
+                "The record changed since you last read it.",
+                server_record=get_sheet(
+                    {
+                        "classroom_id": str(classroom.pk),
+                        "subject_id": str(subject.pk),
+                        "marking_period_id": str(period.pk),
+                    },
+                    memberships,
+                    actor=actor,
+                ),
+            )
 
     for student, score, remark in updates:
         previous = existing.get(student.pk)
@@ -942,6 +983,52 @@ def set_period_lock(period_id, memberships, actor, *, locked):
         "label": PERIOD_COLUMN_LABEL.get(period.code, period.code),
         "is_locked": period.is_locked,
     }
+
+
+@transaction.atomic
+def set_semester_lock(semester, memberships, actor, *, locked):
+    _assert_lock(memberships)
+    if semester not in (1, 2):
+        _invalid("semester", "Semester must be 1 or 2.")
+    config = _config()
+    if config.academic_year_id is None:
+        raise NotFound()
+    periods = list(
+        MarkingPeriod.objects.select_for_update()
+        .filter(academic_year_id=config.academic_year_id, semester=semester)
+        .order_by("code")
+    )
+    if not periods:
+        raise NotFound()
+    updated = []
+    for period in periods:
+        if period.is_locked != locked:
+            before = {"is_locked": period.is_locked}
+            period.is_locked = locked
+            period.save(update_fields=["is_locked", "updated_at"])
+            _audit(
+                actor=actor,
+                memberships=memberships,
+                action="period_lock" if locked else "period_unlock",
+                entity_type="MarkingPeriod",
+                entity_id=period.pk,
+                before_json=before,
+                after_json={"is_locked": period.is_locked},
+                headline=(
+                    f"Locked {PERIOD_COLUMN_LABEL.get(period.code, period.code)}"
+                    if locked
+                    else f"Unlocked {PERIOD_COLUMN_LABEL.get(period.code, period.code)}"
+                ),
+            )
+        updated.append(
+            {
+                "id": str(period.pk),
+                "code": period.code,
+                "label": PERIOD_COLUMN_LABEL.get(period.code, period.code),
+                "is_locked": period.is_locked,
+            }
+        )
+    return {"semester": semester, "is_locked": locked, "periods": updated}
 
 
 def on_student_classroom_change(student, old_classroom, new_classroom, *, actor=None, memberships=None):

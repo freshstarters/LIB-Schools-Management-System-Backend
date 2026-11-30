@@ -393,3 +393,86 @@ class TimetableTests(TestCase):
         ids = {row["id"] for row in response.json()}
         self.assertIn(str(self.teacher_a.pk), ids)
         self.assertIn(str(self.teacher_b.pk), ids)
+
+    def test_timetable_uncovered_absence_substitution_and_reference_roles(self):
+        self._set_subjects(self.classroom_a, [(self.math, self.teacher_a)])
+        today = date(2026, 11, 23)  # Monday
+        slot = self.client.post(
+            TIMETABLE,
+            data={
+                "classroom_id": str(self.classroom_a.pk),
+                "day_of_week": "monday",
+                "period_number": 2,
+                "subject_id": str(self.math.pk),
+                "teacher_id": str(self.teacher_a.pk),
+            },
+            content_type="application/json",
+            **_auth(self.principal, "principal"),
+        )
+        self.assertEqual(slot.status_code, 201, slot.content)
+        slot_id = slot.json()["id"]
+
+        listed = self.client.get(
+            f"{TIMETABLE}?classroom={self.classroom_a.pk}",
+            **_auth(self.teacher_a, "teacher"),
+        )
+        self.assertEqual(listed.status_code, 200, listed.content)
+        self.assertEqual(len(listed.json()), 1)
+
+        absence = self.client.post(
+            ABSENCES,
+            data={
+                "teacher_id": str(self.teacher_a.pk),
+                "date": today.isoformat(),
+                "reason": "Sick leave",
+            },
+            content_type="application/json",
+            **_auth(self.principal, "principal"),
+        )
+        self.assertEqual(absence.status_code, 201, absence.content)
+
+        uncovered = self.client.get(
+            f"{UNCOVERED}?date={today.isoformat()}",
+            **_auth(self.principal, "principal"),
+        )
+        self.assertEqual(uncovered.status_code, 200, uncovered.content)
+        self.assertEqual(uncovered.json()["count"], 1)
+        self.assertEqual(uncovered.json()["results"][0]["id"], slot_id)
+
+        sub = self.client.post(
+            SUBSTITUTIONS,
+            data={
+                "slot_id": slot_id,
+                "date": today.isoformat(),
+                "substitute_teacher_id": str(self.teacher_b.pk),
+                "reason": "Covering",
+            },
+            content_type="application/json",
+            **_auth(self.principal, "principal"),
+        )
+        self.assertEqual(sub.status_code, 201, sub.content)
+
+        subs = self.client.get(
+            f"{SUBSTITUTIONS}?date={today.isoformat()}",
+            **_auth(self.principal, "principal"),
+        )
+        self.assertEqual(subs.status_code, 200)
+        self.assertEqual(len(subs.json()), 1)
+
+        cleared = self.client.delete(
+            f"{ABSENCES}?teacher_id={self.teacher_a.pk}&date={today.isoformat()}",
+            **_auth(self.principal, "principal"),
+        )
+        self.assertEqual(cleared.status_code, 204)
+
+        # Teachers and VP Student Affairs can read reference endpoints for wired screens
+        vp_sa = _person("vp.sa.tt@gojo.test", "vice_principal_student_affairs")
+        for actor, role in ((self.teacher_a, "teacher"), (vp_sa, "vice_principal_student_affairs")):
+            for ep in (
+                "/api/demo/v1/campuses/",
+                "/api/demo/v1/academic-years/",
+                "/api/demo/v1/grade-levels/",
+                "/api/demo/v1/departments/",
+            ):
+                res = self.client.get(ep, **_auth(actor, role))
+                self.assertEqual(res.status_code, 200, f"{role} {ep} -> {res.status_code}")

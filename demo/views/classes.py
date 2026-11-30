@@ -135,13 +135,12 @@ class TimetableListView(_AcademicsView):
     def get(self, request):
         classroom_id = request.query_params.get("classroom") or None
         teacher_id = request.query_params.get("teacher") or None
-        return Response(
-            timetable.list_slots(
-                request.memberships,
-                classroom_id=classroom_id,
-                teacher_id=teacher_id,
-            )
+        slots = timetable.slots_for_actor(
+            request.memberships,
+            classroom_id=classroom_id,
+            teacher_id=teacher_id,
         )
+        return Response([timetable.slot_payload(row) for row in slots])
 
     def post(self, request):
         def produce():
@@ -176,22 +175,32 @@ class UncoveredTimetableView(_AcademicsView):
         day = monrovia_today() if raw in (None, "") else parse_date(raw)
         if day is None:
             return Response({"date": ["Enter a valid date."]}, status=400)
-        rows = timetable.uncovered_slots(request.memberships, day)
-        return Response({"count": len(rows), "results": rows})
+        rows, count = timetable.uncovered_slots(request.memberships, day)
+        return Response({"count": count, "results": rows})
 
 
 class AbsenceView(_AcademicsView):
     def post(self, request):
         def produce():
-            return Response(timetable.upsert_absence(request.data), status=201)
+            return Response(
+                timetable.upsert_absence(request.data, request.memberships),
+                status=201,
+            )
 
         return run_idempotent(self, request, produce)
 
     def delete(self, request):
         def produce():
-            ok = timetable.clear_absence(request.query_params)
-            if not ok:
-                raise NotFound()
+            raw_date = request.query_params.get("date")
+            day = None if raw_date in (None, "") else parse_date(raw_date)
+            if raw_date not in (None, "") and day is None:
+                return Response({"date": ["Enter a valid date."]}, status=400)
+            timetable.delete_absence(
+                memberships=request.memberships,
+                absence_id=request.query_params.get("id") or None,
+                teacher_id=request.query_params.get("teacher_id") or None,
+                on_date=day,
+            )
             return Response(status=204)
 
         return run_idempotent(self, request, produce)
@@ -203,11 +212,14 @@ class SubstitutionListView(_AcademicsView):
         day = None if date_raw in (None, "") else parse_date(date_raw)
         if date_raw not in (None, "") and day is None:
             return Response({"date": ["Enter a valid date."]}, status=400)
-        return Response(timetable.list_substitutions(request.memberships, day))
+        return Response(timetable.list_substitutions(request.memberships, on_date=day))
 
     def post(self, request):
         def produce():
-            return Response(timetable.create_substitution(request.data), status=201)
+            return Response(
+                timetable.create_substitution(request.data, request.memberships),
+                status=201,
+            )
 
         return run_idempotent(self, request, produce)
 

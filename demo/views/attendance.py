@@ -50,6 +50,7 @@ class AttendanceBulkView(_AttendanceView):
                 request.data,
                 request.memberships,
                 request.school_user,
+                request=request,
             )
             body = attendance.finish_bulk_dispatch(body)
             return Response(body, status=200)

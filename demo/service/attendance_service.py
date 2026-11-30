@@ -10,6 +10,7 @@ from django.utils.dateparse import parse_date, parse_time
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
 from core.helpers.errors import EnvelopeError
+from core.helpers.idempotency import enforce_unmatched_since
 from core.helpers.permissions import (
     PARENT,
     PRINCIPAL,
@@ -173,7 +174,7 @@ def _own_student_ids(memberships):
 
 def _visible_student_ids(memberships):
     roles = _roles(memberships)
-    if roles.intersection(OFFICE_ROLES | {TEACHER}):
+    if roles.intersection(READ_OFFICE_ROLES | {TEACHER}):
         return None
     visible = set()
     if PARENT in roles:
@@ -321,7 +322,7 @@ def _enqueue_dispatch(alert_ids, *, deferred_flag):
 
 
 @transaction.atomic
-def bulk_upsert(payload, memberships, actor):
+def bulk_upsert(payload, memberships, actor, *, request=None):
     classroom_id = _parse_uuid(payload.get("classroom_id"), "classroom_id")
     classroom = Classroom.objects.select_related("campus").filter(pk=classroom_id).first()
     if classroom is None:
@@ -362,6 +363,12 @@ def bulk_upsert(payload, memberships, actor):
         date=session_date,
         defaults={"taken_by": actor},
     )
+    if request is not None and not _created:
+        enforce_unmatched_since(
+            request,
+            session,
+            session_payload(session, memberships=memberships),
+        )
     if session.locked_at is not None:
         raise EnvelopeError(
             409,
@@ -524,7 +531,7 @@ def summary(query_params, memberships):
                 pk=classroom_id,
                 students__id__in=visible_ids,
             ).first()
-        if classroom is None and roles.intersection(OFFICE_ROLES | {TEACHER}):
+        if classroom is None and roles.intersection(READ_OFFICE_ROLES | {TEACHER}):
             raise PermissionDenied()
         if classroom is None:
             raise NotFound()

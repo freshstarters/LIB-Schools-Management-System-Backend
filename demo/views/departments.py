@@ -7,17 +7,33 @@ from rest_framework.views import APIView
 from core.helpers.idempotency import enforce_unmatched_since, run_idempotent
 from core.helpers.permissions import (
     BUSINESS_MANAGER,
+    PARENT,
     PRINCIPAL,
     REGISTRAR,
+    STUDENT,
+    SUPPORT,
+    TEACHER,
     VP_ADMINISTRATION,
     VP_INSTRUCTION,
+    VP_STUDENT_AFFAIRS,
     HasSchoolRole,
 )
 from core.service.auth import user_from_bearer
 from demo.service import department_service as departments
 
 READ_ROLES = frozenset(
-    {PRINCIPAL, REGISTRAR, VP_INSTRUCTION, VP_ADMINISTRATION, BUSINESS_MANAGER}
+    {
+        PRINCIPAL,
+        REGISTRAR,
+        VP_INSTRUCTION,
+        VP_STUDENT_AFFAIRS,
+        VP_ADMINISTRATION,
+        BUSINESS_MANAGER,
+        TEACHER,
+        SUPPORT,
+        PARENT,
+        STUDENT,
+    }
 )
 CREATE_ROLES = frozenset({PRINCIPAL})
 UPDATE_ROLES = frozenset({PRINCIPAL, VP_ADMINISTRATION})

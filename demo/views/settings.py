@@ -8,10 +8,15 @@ from rest_framework.views import APIView
 from core.helpers.idempotency import enforce_unmatched_since, run_idempotent
 from core.helpers.permissions import (
     BUSINESS_MANAGER,
+    PARENT,
     PRINCIPAL,
     REGISTRAR,
+    STUDENT,
+    SUPPORT,
+    TEACHER,
     VP_ADMINISTRATION,
     VP_INSTRUCTION,
+    VP_STUDENT_AFFAIRS,
     HasSchoolRole,
 )
 from core.service.auth import public_config, user_from_bearer
@@ -34,6 +39,20 @@ from demo.service.school_service import (
 
 READ_ROLES = frozenset(
     {PRINCIPAL, REGISTRAR, VP_INSTRUCTION, VP_ADMINISTRATION, BUSINESS_MANAGER}
+)
+REFERENCE_READ_ROLES = frozenset(
+    {
+        PRINCIPAL,
+        REGISTRAR,
+        VP_INSTRUCTION,
+        VP_STUDENT_AFFAIRS,
+        VP_ADMINISTRATION,
+        BUSINESS_MANAGER,
+        TEACHER,
+        SUPPORT,
+        PARENT,
+        STUDENT,
+    }
 )
 PRINCIPAL_ONLY = frozenset({PRINCIPAL})
 SETTINGS_WRITE = frozenset({PRINCIPAL, BUSINESS_MANAGER})
@@ -89,6 +108,7 @@ class SettingsView(_SchoolView):
 
 
 class CampusListView(_SchoolView):
+    read_roles = REFERENCE_READ_ROLES
     write_roles = PRINCIPAL_ONLY
 
     def get(self, request):
@@ -103,6 +123,7 @@ class CampusListView(_SchoolView):
 
 
 class CampusDetailView(_SchoolView):
+    read_roles = REFERENCE_READ_ROLES
     write_roles = PRINCIPAL_ONLY
 
     def get(self, request, campus_id):
@@ -126,6 +147,7 @@ class CampusDetailView(_SchoolView):
 
 
 class AcademicYearListView(_SchoolView):
+    read_roles = REFERENCE_READ_ROLES
     write_roles = PRINCIPAL_ONLY
 
     def get(self, request):
@@ -140,6 +162,7 @@ class AcademicYearListView(_SchoolView):
 
 
 class AcademicYearDetailView(_SchoolView):
+    read_roles = REFERENCE_READ_ROLES
     write_roles = PRINCIPAL_ONLY
 
     def get(self, request, year_id):
@@ -163,6 +186,7 @@ class AcademicYearDetailView(_SchoolView):
 
 
 class GradeLevelListView(_SchoolView):
+    read_roles = REFERENCE_READ_ROLES
     write_roles = PRINCIPAL_ONLY
 
     def get(self, request):

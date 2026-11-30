@@ -52,7 +52,12 @@ class GradeSheetView(_GradesView):
     def post(self, request):
         def produce():
             return Response(
-                grading.save_sheet(request.data, request.memberships, request.school_user),
+                grading.save_sheet(
+                    request.data,
+                    request.memberships,
+                    request.school_user,
+                    unmatched_since=request.headers.get("If-Unmatched-Since"),
+                ),
                 status=200,
             )
 
@@ -84,6 +89,40 @@ class GradePeriodUnlockView(_GradesView):
             return Response(
                 grading.set_period_lock(
                     period_id,
+                    request.memberships,
+                    request.school_user,
+                    locked=False,
+                )
+            )
+
+        return run_idempotent(self, request, produce)
+
+
+class GradeSemesterLockView(_GradesView):
+    write_roles = LOCK_ROLES
+
+    def post(self, request, semester):
+        def produce():
+            return Response(
+                grading.set_semester_lock(
+                    semester,
+                    request.memberships,
+                    request.school_user,
+                    locked=True,
+                )
+            )
+
+        return run_idempotent(self, request, produce)
+
+
+class GradeSemesterUnlockView(_GradesView):
+    write_roles = LOCK_ROLES
+
+    def post(self, request, semester):
+        def produce():
+            return Response(
+                grading.set_semester_lock(
+                    semester,
                     request.memberships,
                     request.school_user,
                     locked=False,

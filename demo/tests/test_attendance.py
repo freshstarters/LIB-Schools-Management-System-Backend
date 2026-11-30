@@ -285,12 +285,13 @@ class AttendanceRegisterTests(TestCase):
     def test_summary_campus_rate_locked_only(self):
         guardian = self._guardian()
         students = [self._enroll("Rate One", guardian=guardian), self._enroll("Rate Two", guardian=guardian)]
-        self._bulk(
+        bulk = self._bulk(
             students,
             self.teacher_a,
             "teacher",
             absent_ids={students[0]["id"]},
         )
+        self.assertEqual(bulk.status_code, 200, bulk.content)
         summary = self.client.get(
             f"{ATTENDANCE}summary/",
             data={

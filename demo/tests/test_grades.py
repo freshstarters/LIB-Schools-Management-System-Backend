@@ -191,15 +191,15 @@ class GradebookTests(TestCase):
         )
         self.assertEqual(sem1, Decimal("90.00"))
 
-    def test_blank_slots_count_as_zero_after_semester_starts(self):
-        # Only P1=90 under 60/40: ((90+0+0)/3)*0.6 + 0*0.4 = 18.00
+    def test_partial_semester_uses_entered_components_only(self):
+        # Only P1=90 under 60/40: averages entered component (90.00), not 18.00
         sem1 = semester_average(
             {"P1": Decimal("90")},
             ("P1", "P2", "P3", "SEM1_EXAM"),
             Decimal("60.00"),
             Decimal("40.00"),
         )
-        self.assertEqual(sem1, Decimal("18.00"))
+        self.assertEqual(sem1, Decimal("90.00"))
         self.assertIsNone(yearly_average(sem1, None))
 
     def test_competition_ranks(self):
@@ -299,12 +299,12 @@ class GradebookTests(TestCase):
         self.assertEqual(response.status_code, 200, response.content)
         row_a = next(row for row in response.json()["rows"] if row["student_id"] == str(a.pk))
         row_b = next(row for row in response.json()["rows"] if row["student_id"] == str(b.pk))
-        self.assertEqual(row_a["subject_sem1_avg"], 18.0)
+        self.assertEqual(row_a["subject_sem1_avg"], 90.0)
         self.assertIsNone(row_a["subject_yearly_avg"])
-        self.assertEqual(row_a["subject_standing"], "Fail")
+        self.assertEqual(row_a["subject_standing"], "Honor Roll")
         self.assertEqual(row_a["subject_rank"], 1)
-        self.assertEqual(row_b["subject_standing"], "Fail")
-        self.assertEqual(row_b["subject_rank"], 2)
+        self.assertIsNone(row_b["subject_standing"])
+        self.assertIsNone(row_b["subject_rank"])
         self.assertIsNone(row_a["class_standing"])
         a.refresh_from_db()
         b.refresh_from_db()
@@ -374,3 +374,55 @@ class GradebookTests(TestCase):
         self.assertEqual(len(sheet.json()["rows"]), 1)
         self.assertEqual(sheet.json()["rows"][0]["subject_rank"], 1)
         self.assertEqual(sheet.json()["rows"][0]["student_id"], str(a.pk))
+
+    def test_semester_lock_and_if_unmatched_since_conflict(self):
+        student = self._enroll("Princess Flomo")
+        saved = self._save(
+            self.teacher,
+            "teacher",
+            "P1",
+            [{"student_id": str(student.pk), "score": "85.00"}],
+        )
+        self.assertEqual(saved.status_code, 200)
+        entry = GradeEntry.objects.get(student=student, marking_period=self.periods["P1"])
+        stale_ts = (entry.updated_at.replace(microsecond=0)).isoformat()
+        # Bump entry updated_at by saving a newer score
+        updated = self._save(
+            self.teacher,
+            "teacher",
+            "P1",
+            [{"student_id": str(student.pk), "score": "88.00"}],
+        )
+        self.assertEqual(updated.status_code, 200)
+        conflict = self.client.post(
+            f"{GRADES}sheet/",
+            data={
+                "classroom_id": str(self.classroom.pk),
+                "subject_id": str(self.math.pk),
+                "marking_period_id": str(self.periods["P1"].pk),
+                "entries": [{"student_id": str(student.pk), "score": "86.00"}],
+            },
+            content_type="application/json",
+            HTTP_IF_UNMATCHED_SINCE=stale_ts,
+            **_auth(self.teacher, "teacher"),
+        )
+        self.assertEqual(conflict.status_code, 409)
+        self.assertEqual(conflict.json()["code"], "SYNC_CONFLICT")
+        self.assertIn("server_record", conflict.json())
+
+        sem_lock = self.client.post(
+            f"{GRADES}semesters/1/lock/",
+            data={},
+            content_type="application/json",
+            **_auth(self.principal, "principal"),
+        )
+        self.assertEqual(sem_lock.status_code, 200)
+        self.assertTrue(all(p["is_locked"] for p in sem_lock.json()["periods"]))
+        sem_unlock = self.client.post(
+            f"{GRADES}semesters/1/unlock/",
+            data={},
+            content_type="application/json",
+            **_auth(self.principal, "principal"),
+        )
+        self.assertEqual(sem_unlock.status_code, 200)
+        self.assertTrue(all(not p["is_locked"] for p in sem_unlock.json()["periods"]))
