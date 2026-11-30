@@ -205,3 +205,67 @@ class ReportExportJob(models.Model):
 
     def __str__(self):
         return f"ReportExportJob {self.pk} ({self.status})"
+
+
+class PromotionDecision(models.Model):
+    class Outcome(models.TextChoices):
+        PROMOTED = "promoted", "Promoted"
+        PROBATION = "probation", "Probation / Summer School"
+        RETAINED = "retained", "Retained"
+        GRADUATED = "graduated", "Graduated"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    student = models.ForeignKey(
+        "demo.Student",
+        on_delete=models.CASCADE,
+        related_name="promotion_decisions",
+    )
+    from_academic_year = models.ForeignKey(
+        "demo.AcademicYear",
+        on_delete=models.PROTECT,
+        related_name="promotion_decisions_from",
+    )
+    to_academic_year = models.ForeignKey(
+        "demo.AcademicYear",
+        on_delete=models.PROTECT,
+        related_name="promotion_decisions_to",
+    )
+    from_classroom = models.ForeignKey(
+        "demo.Classroom",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="promotion_decisions_from",
+    )
+    to_classroom = models.ForeignKey(
+        "demo.Classroom",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="promotion_decisions_to",
+    )
+    yearly_avg = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    recommended_outcome = models.CharField(max_length=16, choices=Outcome.choices)
+    final_outcome = models.CharField(max_length=16, choices=Outcome.choices)
+    is_overridden = models.BooleanField(default=False)
+    override_reason = models.TextField(blank=True, default="")
+    decided_by = models.ForeignKey(
+        "core.User",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="promotion_decisions",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "student__student_code"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["student", "from_academic_year"],
+                name="one_promotion_per_student_from_year",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.student_id} {self.from_academic_year_id} -> {self.final_outcome}"
