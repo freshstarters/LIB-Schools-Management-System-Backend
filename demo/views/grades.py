@@ -64,6 +64,13 @@ class GradeSheetView(_GradesView):
         return run_idempotent(self, request, produce)
 
 
+class GradeMatrixView(_GradesView):
+    def get(self, request):
+        return Response(
+            grading.get_matrix(request.query_params, request.memberships, actor=request.school_user)
+        )
+
+
 class GradePeriodLockView(_GradesView):
     write_roles = LOCK_ROLES
 
