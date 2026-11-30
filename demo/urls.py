@@ -22,11 +22,20 @@ from demo.views.attendance import (
 from demo.views.dashboard import DashboardView, SearchView
 from demo.views.departments import DepartmentDetailView, DepartmentListView
 from demo.views.grades import (
+    GradeMatrixView,
     GradePeriodLockView,
     GradePeriodUnlockView,
     GradeSemesterLockView,
     GradeSemesterUnlockView,
     GradeSheetView,
+)
+from demo.views.reports import (
+    BulkClassReportCardsView,
+    ClassGradeSheetCsvView,
+    ClassGradeSheetPdfView,
+    ReportExportJobDetailView,
+    StudentReportCardPdfView,
+    StudentTranscriptPdfView,
 )
 from demo.views.settings import (
     AcademicYearDetailView,
@@ -140,6 +149,7 @@ urlpatterns = [
         name="demo-attendance-alerts-dispatch",
     ),
     path("grades/sheet/", GradeSheetView.as_view(), name="demo-grades-sheet"),
+    path("grades/matrix/", GradeMatrixView.as_view(), name="demo-grades-matrix"),
     path(
         "grades/periods/<uuid:period_id>/lock/",
         GradePeriodLockView.as_view(),
@@ -159,6 +169,36 @@ urlpatterns = [
         "grades/semesters/<int:semester>/unlock/",
         GradeSemesterUnlockView.as_view(),
         name="demo-grades-semester-unlock",
+    ),
+    path(
+        "reports/student/<uuid:student_id>/report-card.pdf",
+        StudentReportCardPdfView.as_view(),
+        name="demo-report-card-pdf",
+    ),
+    path(
+        "reports/student/<uuid:student_id>/transcript.pdf",
+        StudentTranscriptPdfView.as_view(),
+        name="demo-transcript-pdf",
+    ),
+    path(
+        "reports/class/<uuid:classroom_id>/bulk-report-cards/",
+        BulkClassReportCardsView.as_view(),
+        name="demo-bulk-report-cards",
+    ),
+    path(
+        "reports/jobs/<uuid:job_id>/",
+        ReportExportJobDetailView.as_view(),
+        name="demo-report-job-detail",
+    ),
+    path(
+        "reports/class/<uuid:classroom_id>/grade-sheet.csv",
+        ClassGradeSheetCsvView.as_view(),
+        name="demo-grade-sheet-csv",
+    ),
+    path(
+        "reports/class/<uuid:classroom_id>/grade-sheet.pdf",
+        ClassGradeSheetPdfView.as_view(),
+        name="demo-grade-sheet-pdf",
     ),
     path("students/", StudentListView.as_view(), name="demo-students"),
     path("students/<uuid:student_id>/", StudentDetailView.as_view(), name="demo-student-detail"),
