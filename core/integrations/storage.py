@@ -120,6 +120,17 @@ class PrivateS3Storage(Storage):
             ExpiresIn=PRESIGNED_GET_SECONDS,
         )
 
+    def presigned_download_url(self, name, *, filename=None, expires_in=PRESIGNED_GET_SECONDS):
+        params = {"Bucket": self.bucket_name, "Key": name}
+        if filename:
+            safe_name = str(filename).replace('"', "")
+            params["ResponseContentDisposition"] = f'attachment; filename="{safe_name}"'
+        return self._client.generate_presigned_url(
+            "get_object",
+            Params=params,
+            ExpiresIn=expires_in,
+        )
+
     def get_accessed_time(self, name):
         raise NotImplementedError("S3 storage does not track accessed time.")
 
@@ -146,3 +157,27 @@ def photo_url(field_file):
     if not field_file or not getattr(field_file, "name", None):
         return None
     return field_file.storage.url(field_file.name)
+
+
+def store_private_bytes(key, data, *, content_type="application/octet-stream"):
+    """Store raw bytes in configured private storage and return the saved key."""
+    from django.core.files.base import ContentFile
+
+    storage = media_storage()
+    payload = ContentFile(data)
+    payload.content_type = content_type
+    return storage.save(key, payload)
+
+
+def download_url_for_key(key, *, filename=None, expires_in=PRESIGNED_GET_SECONDS):
+    """Return a presigned S3/R2 download URL (or local media URL in DEBUG)."""
+    if not key:
+        return None
+    storage = media_storage()
+    if isinstance(storage, PrivateS3Storage):
+        return storage.presigned_download_url(
+            key,
+            filename=filename,
+            expires_in=expires_in,
+        )
+    return storage.url(key)
