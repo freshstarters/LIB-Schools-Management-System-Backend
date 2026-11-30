@@ -21,6 +21,7 @@ from demo.views.attendance import (
 )
 from demo.views.dashboard import DashboardView, SearchView
 from demo.views.departments import DepartmentDetailView, DepartmentListView
+from demo.views.grades import GradePeriodLockView, GradePeriodUnlockView, GradeSheetView
 from demo.views.settings import (
     AcademicYearDetailView,
     AcademicYearListView,
@@ -131,6 +132,17 @@ urlpatterns = [
         "attendance/alerts/dispatch/",
         AttendanceAlertsDispatchView.as_view(),
         name="demo-attendance-alerts-dispatch",
+    ),
+    path("grades/sheet/", GradeSheetView.as_view(), name="demo-grades-sheet"),
+    path(
+        "grades/periods/<uuid:period_id>/lock/",
+        GradePeriodLockView.as_view(),
+        name="demo-grades-period-lock",
+    ),
+    path(
+        "grades/periods/<uuid:period_id>/unlock/",
+        GradePeriodUnlockView.as_view(),
+        name="demo-grades-period-unlock",
     ),
     path("students/", StudentListView.as_view(), name="demo-students"),
     path("students/<uuid:student_id>/", StudentDetailView.as_view(), name="demo-student-detail"),

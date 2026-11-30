@@ -68,7 +68,15 @@ class StudentListView(_StudentsView):
         def produce():
             data = _payload(request)
             photo = request.FILES.get("photo")
-            return Response(students.enroll_student(data, photo=photo), status=201)
+            return Response(
+                students.enroll_student(
+                    data,
+                    photo=photo,
+                    memberships=request.memberships,
+                    actor=request.school_user,
+                ),
+                status=201,
+            )
 
         return run_idempotent(self, request, produce)
 
@@ -90,6 +98,7 @@ class StudentDetailView(_StudentsView):
                     data,
                     photo=photo,
                     memberships=request.memberships,
+                    actor=request.school_user,
                 )
             )
 
@@ -100,7 +109,13 @@ class StudentWithdrawView(_StudentsView):
     def post(self, request, student_id):
         def produce():
             student = _office_student(request, student_id)
-            return Response(students.withdraw_student(student))
+            return Response(
+                students.withdraw_student(
+                    student,
+                    actor=request.school_user,
+                    memberships=request.memberships,
+                )
+            )
 
         return run_idempotent(self, request, produce)
 
