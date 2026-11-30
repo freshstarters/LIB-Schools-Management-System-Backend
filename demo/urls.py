@@ -29,6 +29,11 @@ from demo.views.grades import (
     GradeSemesterUnlockView,
     GradeSheetView,
 )
+from demo.views.promotions import (
+    AcademicYearCloneStructureView,
+    PromotionExecuteView,
+    PromotionPreviewView,
+)
 from demo.views.reports import (
     BulkClassReportCardsView,
     ClassGradeSheetCsvView,
@@ -110,6 +115,13 @@ urlpatterns = [
         AcademicYearDetailView.as_view(),
         name="demo-academic-year-detail",
     ),
+    path(
+        "academic-years/<uuid:year_id>/clone-structure/",
+        AcademicYearCloneStructureView.as_view(),
+        name="demo-academic-year-clone-structure",
+    ),
+    path("promotions/preview/", PromotionPreviewView.as_view(), name="demo-promotions-preview"),
+    path("promotions/execute/", PromotionExecuteView.as_view(), name="demo-promotions-execute"),
     path("grade-levels/", GradeLevelListView.as_view(), name="demo-grade-levels"),
     path("departments/", DepartmentListView.as_view(), name="demo-departments"),
     path(
