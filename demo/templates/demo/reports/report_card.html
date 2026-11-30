@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>{{ school_name }} — Report Card</title>
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 11mm 12mm;
+      @bottom-right {
+        content: "Page " counter(page) " of " counter(pages);
+        font-family: "DejaVu Sans", Arial, sans-serif;
+        font-size: 8pt;
+        color: #64748b;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "DejaVu Sans", Arial, sans-serif;
+      color: #0f172a;
+      font-size: 8.5pt;
+      line-height: 1.35;
+      margin: 0;
+    }
+    .num { font-variant-numeric: tabular-nums; }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 2px solid #1e3a8a;
+      padding-bottom: 8px;
+      margin-bottom: 10px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .crest {
+      width: 42px;
+      height: 42px;
+      flex-shrink: 0;
+    }
+    .school-title {
+      font-size: 14pt;
+      font-weight: 700;
+      color: #0f172a;
+      margin: 0;
+    }
+    .school-sub {
+      font-size: 8pt;
+      color: #475569;
+      margin-top: 2px;
+    }
+    .doc-meta {
+      text-align: right;
+    }
+    .doc-badge {
+      display: inline-block;
+      background: #eff6ff;
+      color: #1e40af;
+      border: 1px solid #bfdbfe;
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-size: 7.5pt;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .doc-year {
+      font-size: 8.5pt;
+      font-weight: 600;
+      margin-top: 4px;
+      color: #1e293b;
+    }
+    .info-grid {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 10px;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+    }
+    .info-grid td {
+      padding: 5px 8px;
+      border: 1px solid #e2e8f0;
+      font-size: 8pt;
+    }
+    .info-label {
+      font-size: 7pt;
+      text-transform: uppercase;
+      color: #64748b;
+      letter-spacing: 0.03em;
+      display: block;
+    }
+    .info-value {
+      font-weight: 600;
+      color: #0f172a;
+    }
+    .scores-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 10px;
+      table-layout: fixed;
+    }
+    .scores-table th {
+      background: #1e3a8a;
+      color: #ffffff;
+      font-size: 7pt;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 5px 3px;
+      border: 1px solid #1e3a8a;
+      text-align: center;
+      word-wrap: break-word;
+    }
+    .scores-table th.left { text-align: left; padding-left: 6px; }
+    .scores-table td {
+      padding: 4.5px 3px;
+      border: 1px solid #cbd5e1;
+      text-align: center;
+      font-size: 7.8pt;
+      word-wrap: break-word;
+    }
+    .scores-table td.left {
+      text-align: left;
+      padding-left: 6px;
+      font-weight: 600;
+    }
+    .scores-table tr:nth-child(even) td { background: #f8fafc; }
+    .scores-table tfoot td {
+      background: #eff6ff !important;
+      font-weight: 700;
+      border-top: 1.5px solid #1e3a8a;
+    }
+    .pill {
+      display: inline-block;
+      padding: 1px 5px;
+      border-radius: 3px;
+      font-size: 6.8pt;
+      font-weight: 700;
+    }
+    .pill-honor { background: #ccfbf1; color: #115e59; }
+    .pill-pass { background: #dcfce7; color: #166534; }
+    .pill-fail { background: #fee2e2; color: #991b1b; }
+    .pill-neutral { background: #f1f5f9; color: #475569; }
+    .two-col {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .panel {
+      flex: 1;
+      border: 1px solid #cbd5e1;
+      border-radius: 4px;
+      padding: 7px 9px;
+      background: #ffffff;
+    }
+    .panel-title {
+      font-size: 7.5pt;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: #1e3a8a;
+      border-bottom: 1px solid #e2e8f0;
+      padding-bottom: 3px;
+      margin-bottom: 5px;
+    }
+    .att-grid {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 7.8pt;
+    }
+    .att-grid td {
+      padding: 2.5px 4px;
+      border-bottom: 1px solid #f1f5f9;
+    }
+    .att-grid td.val {
+      text-align: right;
+      font-weight: 700;
+    }
+    .note-item {
+      font-size: 7.5pt;
+      margin-bottom: 4px;
+      padding-bottom: 3px;
+      border-bottom: 1px dashed #e2e8f0;
+    }
+    .note-item:last-child { border-bottom: none; margin-bottom: 0; }
+    .legend {
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      padding: 6px 8px;
+      border-radius: 4px;
+      font-size: 7.3pt;
+      color: #334155;
+      margin-bottom: 16px;
+    }
+    .signatures {
+      display: flex;
+      justify-content: space-between;
+      gap: 24px;
+      margin-top: 18px;
+    }
+    .sig-box {
+      flex: 1;
+      text-align: center;
+      font-size: 7.8pt;
+    }
+    .sig-line {
+      border-top: 1px solid #334155;
+      margin-top: 24px;
+      padding-top: 4px;
+      font-weight: 600;
+    }
+    .sig-role {
+      font-size: 7pt;
+      color: #64748b;
+    }
+    .muted { color: #64748b; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="brand">
+      <svg class="crest" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
+        <path d="M24 3 L42 10 V24 C42 35 33 42 24 45 C15 42 6 35 6 24 V10 Z" fill="#1e3a8a" />
+        <path d="M24 7 L38 12.5 V24 C38 32.5 31 38.5 24 41 C17 38.5 10 32.5 10 24 V12.5 Z" fill="#ffffff" />
+        <path d="M24 12 L34 16 V24 C34 30 29 34.5 24 36.5 C19 34.5 14 30 14 24 V16 Z" fill="#eff6ff" />
+        <text x="24" y="27" text-anchor="middle" font-family="DejaVu Sans, Arial" font-size="11" font-weight="bold" fill="#1e3a8a">GI</text>
+      </svg>
+      <div>
+        <div class="school-title">{{ school_name }}</div>
+        <div class="school-sub">
+          {{ campus_name }}{% if campus_address %} &middot; {{ campus_address }}{% endif %}
+          {% if moe_code %} &middot; MoE Reg: {{ moe_code }}{% endif %}
+        </div>
+      </div>
+    </div>
+    <div class="doc-meta">
+      <div class="doc-badge">{{ scope_label }}</div>
+      <div class="doc-year">{{ academic_year_label }}</div>
+    </div>
+  </div>
+
+  <table class="info-grid">
+    <tr>
+      <td style="width: 34%;">
+        <span class="info-label">Student Name</span>
+        <span class="info-value">{{ student_name }}</span>
+      </td>
+      <td style="width: 22%;">
+        <span class="info-label">Student ID</span>
+        <span class="info-value num">{{ student_code }}</span>
+      </td>
+      <td style="width: 24%;">
+        <span class="info-label">Class &amp; Session</span>
+        <span class="info-value">{{ classroom_name }} ({{ session_label }})</span>
+      </td>
+      <td style="width: 20%;">
+        <span class="info-label">Class Rank</span>
+        <span class="info-value num">{% if class_rank %}#{{ class_rank }}{% else %}&mdash;{% endif %}</span>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <span class="info-label">Homeroom Teacher</span>
+        <span class="info-value">{{ homeroom_teacher_name }}</span>
+      </td>
+      <td>
+        <span class="info-label">Overall Average</span>
+        <span class="info-value num">{% if overall_display_avg %}{{ overall_display_avg }}%{% else %}&mdash;{% endif %}</span>
+      </td>
+      <td>
+        <span class="info-label">Standing</span>
+        <span class="info-value">
+          {% if class_standing == "Honor Roll" %}
+            <span class="pill pill-honor">Honor Roll</span>
+          {% elif class_standing == "Pass" %}
+            <span class="pill pill-pass">Pass</span>
+          {% elif class_standing == "Fail" %}
+            <span class="pill pill-fail">Fail</span>
+          {% else %}
+            <span class="pill pill-neutral">In Progress</span>
+          {% endif %}
+        </span>
+      </td>
+      <td>
+        <span class="info-label">Issued On</span>
+        <span class="info-value num">{{ issued_date }}</span>
+      </td>
+    </tr>
+  </table>
+
+  <table class="scores-table">
+    <thead>
+      <tr>
+        <th class="left" style="width: 23%;">Subject</th>
+        {% if scope == "annual" %}
+          <th>P1</th><th>P2</th><th>P3</th><th>S1 Ex</th><th>Sem 1</th>
+          <th>P4</th><th>P5</th><th>P6</th><th>S2 Ex</th><th>Sem 2</th>
+          <th>Yearly</th><th>Rank</th><th style="width: 11%;">Standing</th>
+        {% elif scope == "semester_1" %}
+          <th>P1</th><th>P2</th><th>P3</th><th>Sem 1 Exam</th><th>Sem 1 Avg</th>
+          <th>Rank</th><th style="width: 13%;">Standing</th><th class="left" style="width: 20%;">Remark</th>
+        {% elif scope == "semester_2" %}
+          <th>P4</th><th>P5</th><th>P6</th><th>Sem 2 Exam</th><th>Sem 2 Avg</th>
+          <th>Rank</th><th style="width: 13%;">Standing</th><th class="left" style="width: 20%;">Remark</th>
+        {% else %}
+          <th>{{ period_label }}</th><th>Sem 1 Avg</th><th>Sem 2 Avg</th><th>Yearly Avg</th>
+          <th>Rank</th><th style="width: 13%;">Standing</th><th class="left" style="width: 22%;">Remark</th>
+        {% endif %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in subject_rows %}
+      <tr>
+        <td class="left">{{ row.subject_name }}</td>
+        {% if scope == "annual" %}
+          <td class="num">{{ row.P1 }}</td>
+          <td class="num">{{ row.P2 }}</td>
+          <td class="num">{{ row.P3 }}</td>
+          <td class="num">{{ row.SEM1_EXAM }}</td>
+          <td class="num"><strong>{{ row.sem1_avg }}</strong></td>
+          <td class="num">{{ row.P4 }}</td>
+          <td class="num">{{ row.P5 }}</td>
+          <td class="num">{{ row.P6 }}</td>
+          <td class="num">{{ row.SEM2_EXAM }}</td>
+          <td class="num"><strong>{{ row.sem2_avg }}</strong></td>
+          <td class="num"><strong>{{ row.yearly_avg }}</strong></td>
+          <td class="num">{{ row.rank }}</td>
+          <td>
+            {% if row.standing == "Honor Roll" %}<span class="pill pill-honor">Honor Roll</span>
+            {% elif row.standing == "Pass" %}<span class="pill pill-pass">Pass</span>
+            {% elif row.standing == "Fail" %}<span class="pill pill-fail">Fail</span>
+            {% else %}<span class="muted">&mdash;</span>{% endif %}
+          </td>
+        {% elif scope == "semester_1" %}
+          <td class="num">{{ row.P1 }}</td>
+          <td class="num">{{ row.P2 }}</td>
+          <td class="num">{{ row.P3 }}</td>
+          <td class="num">{{ row.SEM1_EXAM }}</td>
+          <td class="num"><strong>{{ row.sem1_avg }}</strong></td>
+          <td class="num">{{ row.rank }}</td>
+          <td>
+            {% if row.standing == "Honor Roll" %}<span class="pill pill-honor">Honor Roll</span>
+            {% elif row.standing == "Pass" %}<span class="pill pill-pass">Pass</span>
+            {% elif row.standing == "Fail" %}<span class="pill pill-fail">Fail</span>
+            {% else %}<span class="muted">&mdash;</span>{% endif %}
+          </td>
+          <td class="left" style="font-weight: 400;">{{ row.remark }}</td>
+        {% elif scope == "semester_2" %}
+          <td class="num">{{ row.P4 }}</td>
+          <td class="num">{{ row.P5 }}</td>
+          <td class="num">{{ row.P6 }}</td>
+          <td class="num">{{ row.SEM2_EXAM }}</td>
+          <td class="num"><strong>{{ row.sem2_avg }}</strong></td>
+          <td class="num">{{ row.rank }}</td>
+          <td>
+            {% if row.standing == "Honor Roll" %}<span class="pill pill-honor">Honor Roll</span>
+            {% elif row.standing == "Pass" %}<span class="pill pill-pass">Pass</span>
+            {% elif row.standing == "Fail" %}<span class="pill pill-fail">Fail</span>
+            {% else %}<span class="muted">&mdash;</span>{% endif %}
+          </td>
+          <td class="left" style="font-weight: 400;">{{ row.remark }}</td>
+        {% else %}
+          <td class="num"><strong>{{ row.period_score }}</strong></td>
+          <td class="num">{{ row.sem1_avg }}</td>
+          <td class="num">{{ row.sem2_avg }}</td>
+          <td class="num">{{ row.yearly_avg }}</td>
+          <td class="num">{{ row.rank }}</td>
+          <td>
+            {% if row.standing == "Honor Roll" %}<span class="pill pill-honor">Honor Roll</span>
+            {% elif row.standing == "Pass" %}<span class="pill pill-pass">Pass</span>
+            {% elif row.standing == "Fail" %}<span class="pill pill-fail">Fail</span>
+            {% else %}<span class="muted">&mdash;</span>{% endif %}
+          </td>
+          <td class="left" style="font-weight: 400;">{{ row.remark }}</td>
+        {% endif %}
+      </tr>
+      {% endfor %}
+    </tbody>
+    <tfoot>
+      <tr>
+        <td class="left">Overall Average</td>
+        {% if scope == "annual" %}
+          <td colspan="4" class="muted">Weighted</td>
+          <td class="num">{{ overall_sem1_avg }}</td>
+          <td colspan="4" class="muted">Weighted</td>
+          <td class="num">{{ overall_sem2_avg }}</td>
+          <td class="num">{{ overall_yearly_avg }}</td>
+          <td class="num">{% if class_rank %}#{{ class_rank }}{% else %}&mdash;{% endif %}</td>
+          <td>{{ class_standing|default:"&mdash;" }}</td>
+        {% elif scope == "semester_1" %}
+          <td colspan="4" class="muted">Semester 1 Overall</td>
+          <td class="num">{{ overall_sem1_avg }}</td>
+          <td class="num">{% if class_rank %}#{{ class_rank }}{% else %}&mdash;{% endif %}</td>
+          <td colspan="2">{{ class_standing|default:"&mdash;" }}</td>
+        {% elif scope == "semester_2" %}
+          <td colspan="4" class="muted">Semester 2 Overall</td>
+          <td class="num">{{ overall_sem2_avg }}</td>
+          <td class="num">{% if class_rank %}#{{ class_rank }}{% else %}&mdash;{% endif %}</td>
+          <td colspan="2">{{ class_standing|default:"&mdash;" }}</td>
+        {% else %}
+          <td class="muted">&mdash;</td>
+          <td class="num">{{ overall_sem1_avg }}</td>
+          <td class="num">{{ overall_sem2_avg }}</td>
+          <td class="num">{{ overall_yearly_avg }}</td>
+          <td class="num">{% if class_rank %}#{{ class_rank }}{% else %}&mdash;{% endif %}</td>
+          <td colspan="2">{{ class_standing|default:"&mdash;" }}</td>
+        {% endif %}
+      </tr>
+    </tfoot>
+  </table>
+
+  <div class="two-col">
+    <div class="panel">
+      <div class="panel-title">Attendance Summary</div>
+      <table class="att-grid">
+        <tr><td>Present</td><td class="val num">{{ attendance.present }}</td></tr>
+        <tr><td>Late</td><td class="val num">{{ attendance.late }}</td></tr>
+        <tr><td>Absent</td><td class="val num">{{ attendance.absent }}</td></tr>
+        <tr><td>Excused</td><td class="val num">{{ attendance.excused }}</td></tr>
+        <tr><td><strong>Attendance Rate</strong></td><td class="val num">{{ attendance.rate }}</td></tr>
+      </table>
+    </div>
+    <div class="panel">
+      <div class="panel-title">Conduct &amp; Homeroom Remarks</div>
+      {% if conduct_notes %}
+        {% for note in conduct_notes %}
+          <div class="note-item">
+            <strong>{{ note.note_type_label }}</strong> ({{ note.severity_label }}): {{ note.description }}
+          </div>
+        {% endfor %}
+      {% else %}
+        <div class="muted" style="font-size: 7.8pt;">No conduct remarks recorded for this student.</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="legend">
+    <strong>Liberian Grading Scale &amp; Weighting:</strong>
+    Honor Roll &ge; {{ honor_roll_threshold }}% &nbsp;|&nbsp;
+    Pass &ge; {{ pass_threshold }}% &nbsp;|&nbsp;
+    Fail &lt; {{ pass_threshold }}%.
+    Semester Average = (Period Mean &times; {{ marking_period_weight }}%) + (Semester Exam &times; {{ semester_exam_weight }}%).
+    Yearly Average = (Sem 1 + Sem 2) / 2.
+    {% if masked_unlocked %}
+      <br /><em>Note: Only locked (published) marking periods are shown on this portal copy.</em>
+    {% endif %}
+  </div>
+
+  <div class="signatures">
+    <div class="sig-box">
+      <div class="sig-line">{{ homeroom_teacher_name }}</div>
+      <div class="sig-role">Homeroom Teacher Signature</div>
+    </div>
+    <div class="sig-box">
+      <div class="sig-line">{{ principal_name }}</div>
+      <div class="sig-role">Principal Signature &amp; Stamp</div>
+    </div>
+  </div>
+</body>
+</html>

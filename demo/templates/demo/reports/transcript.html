@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>{{ school_name }} — Senior High Transcript</title>
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 12mm;
+      @bottom-right {
+        content: "Page " counter(page) " of " counter(pages);
+        font-family: "DejaVu Sans", Arial, sans-serif;
+        font-size: 8pt;
+        color: #64748b;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "DejaVu Sans", Arial, sans-serif;
+      color: #0f172a;
+      font-size: 8.5pt;
+      line-height: 1.35;
+      margin: 0;
+    }
+    .num { font-variant-numeric: tabular-nums; }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 2px solid #1e3a8a;
+      padding-bottom: 8px;
+      margin-bottom: 10px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .crest { width: 44px; height: 44px; flex-shrink: 0; }
+    .school-title { font-size: 14pt; font-weight: 700; color: #0f172a; }
+    .school-sub { font-size: 8pt; color: #475569; margin-top: 2px; }
+    .doc-meta { text-align: right; }
+    .doc-badge {
+      display: inline-block;
+      background: #eff6ff;
+      color: #1e40af;
+      border: 1px solid #bfdbfe;
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-size: 7.5pt;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    .info-grid {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 10px;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+    }
+    .info-grid td {
+      padding: 5px 8px;
+      border: 1px solid #e2e8f0;
+      font-size: 8pt;
+    }
+    .info-label {
+      font-size: 7pt;
+      text-transform: uppercase;
+      color: #64748b;
+      display: block;
+    }
+    .info-value { font-weight: 600; color: #0f172a; }
+    .notice {
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      color: #92400e;
+      padding: 6px 8px;
+      border-radius: 4px;
+      font-size: 7.8pt;
+      margin-bottom: 10px;
+    }
+    .year-block {
+      margin-bottom: 12px;
+      page-break-inside: avoid;
+    }
+    .year-header {
+      background: #1e3a8a;
+      color: #ffffff;
+      padding: 5px 8px;
+      font-size: 8.2pt;
+      font-weight: 700;
+      display: flex;
+      justify-content: space-between;
+    }
+    .transcript-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+    .transcript-table th {
+      background: #f1f5f9;
+      color: #1e293b;
+      font-size: 7.2pt;
+      text-transform: uppercase;
+      padding: 4px 6px;
+      border: 1px solid #cbd5e1;
+      text-align: center;
+    }
+    .transcript-table th.left { text-align: left; }
+    .transcript-table td {
+      padding: 4px 6px;
+      border: 1px solid #cbd5e1;
+      font-size: 8pt;
+      text-align: center;
+    }
+    .transcript-table td.left { text-align: left; font-weight: 600; }
+    .summary-box {
+      border: 1.5px solid #1e3a8a;
+      background: #eff6ff;
+      padding: 8px 10px;
+      border-radius: 4px;
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .legend {
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      padding: 6px 8px;
+      border-radius: 4px;
+      font-size: 7.3pt;
+      color: #334155;
+      margin-bottom: 16px;
+    }
+    .signatures {
+      display: flex;
+      justify-content: space-between;
+      gap: 20px;
+      margin-top: 20px;
+    }
+    .sig-box { flex: 1; text-align: center; font-size: 7.8pt; }
+    .sig-line {
+      border-top: 1px solid #334155;
+      margin-top: 24px;
+      padding-top: 4px;
+      font-weight: 600;
+    }
+    .sig-role { font-size: 7pt; color: #64748b; }
+    .seal-box {
+      width: 110px;
+      border: 1px dashed #64748b;
+      border-radius: 4px;
+      text-align: center;
+      padding: 12px 6px;
+      font-size: 7pt;
+      color: #64748b;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="brand">
+      <svg class="crest" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
+        <path d="M24 3 L42 10 V24 C42 35 33 42 24 45 C15 42 6 35 6 24 V10 Z" fill="#1e3a8a" />
+        <path d="M24 7 L38 12.5 V24 C38 32.5 31 38.5 24 41 C17 38.5 10 32.5 10 24 V12.5 Z" fill="#ffffff" />
+        <text x="24" y="27" text-anchor="middle" font-family="DejaVu Sans, Arial" font-size="11" font-weight="bold" fill="#1e3a8a">GI</text>
+      </svg>
+      <div>
+        <div class="school-title">{{ school_name }}</div>
+        <div class="school-sub">
+          {{ campus_name }}{% if moe_code %} &middot; MoE Reg: {{ moe_code }}{% endif %}
+        </div>
+      </div>
+    </div>
+    <div class="doc-meta">
+      <div class="doc-badge">Senior High Cumulative Transcript</div>
+      <div class="school-sub">Grades 10&ndash;12 Official Record &middot; Issued {{ issued_date }}</div>
+    </div>
+  </div>
+
+  <table class="info-grid">
+    <tr>
+      <td style="width: 34%;">
+        <span class="info-label">Student Name</span>
+        <span class="info-value">{{ student_name }}</span>
+      </td>
+      <td style="width: 22%;">
+        <span class="info-label">Student ID</span>
+        <span class="info-value num">{{ student_code }}</span>
+      </td>
+      <td style="width: 22%;">
+        <span class="info-label">Date of Birth</span>
+        <span class="info-value num">{{ date_of_birth }}</span>
+      </td>
+      <td style="width: 22%;">
+        <span class="info-label">Current Status</span>
+        <span class="info-value">{{ status_label }}</span>
+      </td>
+    </tr>
+    <tr>
+      <td>
+        <span class="info-label">Current Class</span>
+        <span class="info-value">{{ current_classroom_name }}</span>
+      </td>
+      <td>
+        <span class="info-label">WASSCE / WAEC ID</span>
+        <span class="info-value num">{{ waec_candidate_number }}</span>
+      </td>
+      <td colspan="2">
+        <span class="info-label">WAEC Readiness</span>
+        <span class="info-value">{{ waec_readiness_label }}</span>
+      </td>
+    </tr>
+  </table>
+
+  {% if missing_grade_note %}
+    <div class="notice">{{ missing_grade_note }}</div>
+  {% endif %}
+
+  {% for block in year_blocks %}
+    <div class="year-block">
+      <div class="year-header">
+        <span>{{ block.grade_name }} &middot; {{ block.academic_year_label }} &middot; {{ block.classroom_name }}</span>
+        <span class="num">Year Avg: {{ block.overall_yearly_avg }} &middot; Rank: {{ block.class_rank }} &middot; {{ block.class_standing }}</span>
+      </div>
+      <table class="transcript-table">
+        <thead>
+          <tr>
+            <th class="left" style="width: 44%;">Subject</th>
+            <th style="width: 14%;">Sem 1 Avg</th>
+            <th style="width: 14%;">Sem 2 Avg</th>
+            <th style="width: 14%;">Yearly Avg</th>
+            <th style="width: 14%;">Standing</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in block.subjects %}
+          <tr>
+            <td class="left">{{ row.subject_name }}</td>
+            <td class="num">{{ row.sem1_avg }}</td>
+            <td class="num">{{ row.sem2_avg }}</td>
+            <td class="num"><strong>{{ row.yearly_avg }}</strong></td>
+            <td>{{ row.standing }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endfor %}
+
+  <div class="summary-box">
+    <div>
+      <div class="info-label">Senior High Cumulative Average</div>
+      <div style="font-size: 12pt; font-weight: 700; color: #1e3a8a;" class="num">{{ cumulative_avg }}</div>
+    </div>
+    <div>
+      <div class="info-label">Recorded Senior High Years</div>
+      <div style="font-size: 10pt; font-weight: 700;" class="num">{{ recorded_years_count }} of 3</div>
+    </div>
+    <div>
+      <div class="info-label">Subjects Recorded</div>
+      <div style="font-size: 10pt; font-weight: 700;" class="num">{{ total_subjects_count }}</div>
+    </div>
+  </div>
+
+  <div class="legend">
+    <strong>Liberian Senior High Grading Standard:</strong>
+    Honor Roll &ge; {{ honor_roll_threshold }}% &nbsp;|&nbsp;
+    Pass &ge; {{ pass_threshold }}% &nbsp;|&nbsp;
+    Fail &lt; {{ pass_threshold }}%.
+    This official transcript reflects recorded Senior High coursework (Grades 10&ndash;12) at {{ school_name }}.
+  </div>
+
+  <div class="signatures">
+    <div class="sig-box">
+      <div class="sig-line">{{ registrar_name }}</div>
+      <div class="sig-role">Registrar Signature</div>
+    </div>
+    <div class="seal-box">OFFICIAL SCHOOL SEAL</div>
+    <div class="sig-box">
+      <div class="sig-line">{{ principal_name }}</div>
+      <div class="sig-role">Principal Signature</div>
+    </div>
+  </div>
+</body>
+</html>

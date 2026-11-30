@@ -628,8 +628,8 @@ def rebuild_current_year(*, actor=None, memberships=None):
 
 
 def _parse_score(raw):
-    if raw is None or raw == "":
-        _invalid("score", "Enter a score between 0 and 100.")
+    if raw is None or (isinstance(raw, str) and raw.strip() == ""):
+        return None
     try:
         value = Decimal(str(raw))
     except (InvalidOperation, TypeError, ValueError):
@@ -788,6 +788,133 @@ def get_sheet(query_params, memberships, actor=None):
     }
 
 
+def _can_read_matrix(classroom, memberships):
+    roles = _roles(memberships)
+    if roles.intersection({PRINCIPAL, REGISTRAR, VP_INSTRUCTION, VP_STUDENT_AFFAIRS}):
+        return True
+    if PARENT in roles or STUDENT in roles:
+        return True
+    if TEACHER in roles:
+        return classroom.homeroom_teacher_id in _teacher_user_ids(memberships)
+    return False
+
+
+def get_matrix(query_params, memberships, actor=None):
+    roles = _roles(memberships)
+    if not roles.intersection(READ_ROLES):
+        raise PermissionDenied()
+
+    classroom_id = _parse_uuid(query_params.get("classroom_id"), "classroom_id")
+    classroom = (
+        Classroom.objects.select_related("campus", "academic_year", "homeroom_teacher")
+        .filter(pk=classroom_id)
+        .first()
+    )
+    if classroom is None:
+        _invalid("classroom_id", "Classroom was not found.")
+    if not _can_read_matrix(classroom, memberships):
+        raise PermissionDenied()
+
+    config = _config()
+    roster = list(_roster_qs(classroom))
+    if PARENT in roles and not roles.intersection(
+        {PRINCIPAL, REGISTRAR, VP_INSTRUCTION, VP_STUDENT_AFFAIRS, TEACHER}
+    ):
+        visible = _linked_student_ids(memberships)
+        roster = [row for row in roster if row.pk in visible]
+    elif STUDENT in roles and not roles.intersection(
+        {PRINCIPAL, REGISTRAR, VP_INSTRUCTION, VP_STUDENT_AFFAIRS, TEACHER}
+    ):
+        visible = _own_student_ids(memberships)
+        roster = [row for row in roster if row.pk in visible]
+
+    assignments = list(
+        ClassSubjectAssignment.objects.filter(classroom=classroom)
+        .select_related("subject")
+        .order_by("subject__sort_order", "subject__name")
+    )
+    subject_summaries = {
+        (row.student_id, row.subject_id): row
+        for row in SubjectSummary.objects.filter(classroom=classroom)
+    }
+    term_summaries = {
+        row.student_id: row
+        for row in TermSummary.objects.filter(classroom=classroom)
+    }
+
+    rows = []
+    for student in roster:
+        subject_cells = {}
+        for assignment in assignments:
+            sub = assignment.subject
+            summary = subject_summaries.get((student.pk, sub.pk))
+            if summary is None:
+                subject_cells[str(sub.pk)] = {
+                    "sem1_avg": None,
+                    "sem2_avg": None,
+                    "yearly_avg": None,
+                    "weighted_avg": None,
+                    "rank": None,
+                    "standing": None,
+                }
+            else:
+                weighted = (
+                    summary.yearly_avg
+                    if summary.yearly_avg is not None
+                    else (summary.sem1_avg if summary.sem1_avg is not None else summary.sem2_avg)
+                )
+                subject_cells[str(sub.pk)] = {
+                    "sem1_avg": _money(summary.sem1_avg),
+                    "sem2_avg": _money(summary.sem2_avg),
+                    "yearly_avg": _money(summary.yearly_avg),
+                    "weighted_avg": _money(weighted),
+                    "rank": summary.rank,
+                    "standing": (
+                        None
+                        if summary.standing is None
+                        else STANDING_LABEL.get(summary.standing, summary.standing)
+                    ),
+                }
+        term = term_summaries.get(student.pk)
+        rows.append(
+            {
+                "student_id": str(student.pk),
+                "student_code": student.student_code,
+                "full_name": student.full_name,
+                "subjects": subject_cells,
+                "overall_sem1_avg": _money(None if term is None else term.sem1_avg),
+                "overall_sem2_avg": _money(None if term is None else term.sem2_avg),
+                "overall_yearly_avg": _money(None if term is None else term.yearly_avg),
+                "class_rank": None if term is None else term.rank,
+                "class_standing": (
+                    None
+                    if term is None or term.standing is None
+                    else STANDING_LABEL.get(term.standing, term.standing)
+                ),
+            }
+        )
+
+    return {
+        "classroom_id": str(classroom.pk),
+        "classroom_name": classroom.display_name,
+        "academic_year_id": str(classroom.academic_year_id),
+        "academic_year_label": classroom.academic_year.label,
+        "pass_threshold": _money(config.pass_threshold),
+        "honor_roll_threshold": _money(config.honor_roll_threshold),
+        "marking_period_weight": _money(config.marking_period_weight),
+        "semester_exam_weight": _money(config.semester_exam_weight),
+        "subjects": [
+            {
+                "id": str(a.subject_id),
+                "code": a.subject.code,
+                "name": a.subject.name,
+            }
+            for a in assignments
+        ],
+        "rows": rows,
+    }
+
+
 @transaction.atomic
 def save_sheet(payload, memberships, actor, *, unmatched_since=None):
     roles = _roles(memberships)
@@ -888,6 +1015,27 @@ def save_sheet(payload, memberships, actor, *, unmatched_since=None):
 
     for student, score, remark in updates:
         previous = existing.get(student.pk)
+        if score is None:
+            if previous is not None:
+                before = {
+                    "score": _money(previous.score),
+                    "teacher_remark": previous.teacher_remark,
+                }
+                entry_id = previous.pk
+                previous.delete()
+                _audit(
+                    actor=actor,
+                    memberships=memberships,
+                    action="grade_delete",
+                    entity_type="GradeEntry",
+                    entity_id=entry_id,
+                    before_json=before,
+                    after_json={"score": None, "teacher_remark": ""},
+                    headline=f"Cleared {subject.name} {PERIOD_COLUMN_LABEL.get(period.code, period.code)} for {student.full_name}",
+                    campus_id=classroom.campus_id,
+                )
+            continue
+
         before = None if previous is None else {
             "score": _money(previous.score),
             "teacher_remark": previous.teacher_remark,

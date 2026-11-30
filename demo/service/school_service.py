@@ -49,6 +49,7 @@ BUSINESS_MANAGER_FIELDS = frozenset(
         "honor_roll_threshold",
         "marking_period_weight",
         "semester_exam_weight",
+        "hold_blocks_portal_report_card",
     }
 )
 
@@ -197,6 +198,7 @@ def config_payload(config):
         "academic_year_id": None if year is None else str(year.pk),
         "active_marking_period_id": None if period is None else str(period.pk),
         "absence_alert_trigger": config.absence_alert_trigger,
+        "hold_blocks_portal_report_card": config.hold_blocks_portal_report_card,
         "updated_at": config.updated_at,
     }
 
@@ -328,6 +330,11 @@ def update_settings(actor_memberships, payload, config):
         if trigger not in allowed:
             _invalid("absence_alert_trigger", "Choose auto or manual.")
         config.absence_alert_trigger = trigger
+    if "hold_blocks_portal_report_card" in payload:
+        value = payload["hold_blocks_portal_report_card"]
+        if not isinstance(value, bool):
+            _invalid("hold_blocks_portal_report_card", "Use true or false.")
+        config.hold_blocks_portal_report_card = value
     config.save()
     if grading_changed:
         from demo.service.grading_service import on_grading_settings_changed

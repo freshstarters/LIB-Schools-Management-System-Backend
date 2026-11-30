@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>{{ school_name }} — Class Grade Sheet</title>
+  <style>
+    @page {
+      size: A4 landscape;
+      margin: 10mm 11mm;
+      @bottom-right {
+        content: "Page " counter(page) " of " counter(pages);
+        font-family: "DejaVu Sans", Arial, sans-serif;
+        font-size: 8pt;
+        color: #64748b;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "DejaVu Sans", Arial, sans-serif;
+      color: #0f172a;
+      font-size: 8pt;
+      line-height: 1.3;
+      margin: 0;
+    }
+    .num { font-variant-numeric: tabular-nums; }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 2px solid #1e3a8a;
+      padding-bottom: 6px;
+      margin-bottom: 8px;
+    }
+    .title { font-size: 13pt; font-weight: 700; }
+    .sub { font-size: 8pt; color: #475569; margin-top: 2px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+    th {
+      background: #1e3a8a;
+      color: #ffffff;
+      font-size: 6.8pt;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 4px 3px;
+      border: 1px solid #1e3a8a;
+      text-align: center;
+      word-wrap: break-word;
+    }
+    th.left { text-align: left; padding-left: 5px; }
+    td {
+      padding: 4px 3px;
+      border: 1px solid #cbd5e1;
+      text-align: center;
+      font-size: 7.4pt;
+      word-wrap: break-word;
+    }
+    td.left { text-align: left; padding-left: 5px; }
+    tr:nth-child(even) td { background: #f8fafc; }
+    .footer-note {
+      margin-top: 10px;
+      font-size: 7.3pt;
+      color: #475569;
+      display: flex;
+      justify-content: space-between;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <div class="title">{{ school_name }} &mdash; Class Grade Sheet</div>
+      <div class="sub">
+        {{ classroom_name }} &middot; {{ campus_name }} &middot; {{ academic_year_label }} &middot; {{ sheet_label }}
+        {% if moe_code %} &middot; MoE Reg: {{ moe_code }}{% endif %}
+      </div>
+    </div>
+    <div class="sub" style="text-align: right;">
+      Pass: &ge; {{ pass_threshold }}% &middot; Honor Roll: &ge; {{ honor_roll_threshold }}%<br />
+      Generated {{ issued_date }}
+    </div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th class="left" style="width: 10%;">Student ID</th>
+        <th class="left" style="width: 17%;">Student Name</th>
+        {% if mode == "subject" %}
+          <th>P1</th><th>P2</th><th>P3</th><th>S1 Ex</th>
+          <th>P4</th><th>P5</th><th>P6</th><th>S2 Ex</th>
+          <th>Sub S1</th><th>Sub S2</th><th>Sub Yr</th><th>Sub Rank</th>
+          <th>Overall</th><th>Rank</th><th>Standing</th>
+        {% else %}
+          {% for sub in subjects %}
+            <th>{{ sub.name }}</th>
+          {% endfor %}
+          <th>Sem 1</th><th>Sem 2</th><th>Yearly</th><th>Rank</th><th>Standing</th>
+        {% endif %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td class="left num">{{ row.student_code }}</td>
+        <td class="left"><strong>{{ row.full_name }}</strong></td>
+        {% if mode == "subject" %}
+          <td class="num">{{ row.P1 }}</td>
+          <td class="num">{{ row.P2 }}</td>
+          <td class="num">{{ row.P3 }}</td>
+          <td class="num">{{ row.SEM1_EXAM }}</td>
+          <td class="num">{{ row.P4 }}</td>
+          <td class="num">{{ row.P5 }}</td>
+          <td class="num">{{ row.P6 }}</td>
+          <td class="num">{{ row.SEM2_EXAM }}</td>
+          <td class="num">{{ row.sub_sem1 }}</td>
+          <td class="num">{{ row.sub_sem2 }}</td>
+          <td class="num"><strong>{{ row.sub_yearly }}</strong></td>
+          <td class="num">{{ row.sub_rank }}</td>
+          <td class="num"><strong>{{ row.overall_yearly }}</strong></td>
+          <td class="num">{{ row.class_rank }}</td>
+          <td>{{ row.class_standing }}</td>
+        {% else %}
+          {% for cell in row.subject_cells %}
+            <td class="num">{{ cell }}</td>
+          {% endfor %}
+          <td class="num">{{ row.overall_sem1 }}</td>
+          <td class="num">{{ row.overall_sem2 }}</td>
+          <td class="num"><strong>{{ row.overall_yearly }}</strong></td>
+          <td class="num">{{ row.class_rank }}</td>
+          <td>{{ row.class_standing }}</td>
+        {% endif %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="footer-note">
+    <span>Ministry of Education Inspection Copy &middot; {{ school_name }}</span>
+    <span>Weights: Marking Periods {{ marking_period_weight }}% / Semester Exams {{ semester_exam_weight }}%</span>
+  </div>
+</body>
+</html>
