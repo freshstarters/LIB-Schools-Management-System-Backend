@@ -7,10 +7,35 @@ from django.db import migrations, models
 
 
 def seed_academics(apps, schema_editor):
-    from demo.service.class_service import ensure_classrooms, ensure_subjects
-
-    ensure_subjects()
-    ensure_classrooms()
+    if schema_editor.connection.alias != 'default':
+        return
+    Subject = apps.get_model('demo', 'Subject')
+    subjects = (
+        ('mathematics', 'Mathematics', True, False, 1),
+        ('english-language', 'English Language', True, False, 2),
+        ('general-science', 'General Science', True, False, 3),
+        ('social-studies', 'Social Studies', True, False, 4),
+        ('physics', 'Physics', False, False, 5),
+        ('chemistry', 'Chemistry', False, False, 6),
+        ('biology', 'Biology', False, False, 7),
+        ('liberian-history', 'Liberian History', False, False, 8),
+        ('literature', 'Literature', False, False, 9),
+        ('economics', 'Economics', False, False, 10),
+        ('french', 'French', False, False, 11),
+        ('computer-science', 'Computer Science', False, False, 12),
+        ('waec-practical-labs', 'WAEC Practical Labs', False, True, 13),
+    )
+    for code, name, is_core, is_waec_lab, order in subjects:
+        Subject.objects.get_or_create(
+            code=code,
+            defaults={
+                'name': name,
+                'division': None,
+                'is_core': is_core,
+                'is_waec_lab': is_waec_lab,
+                'sort_order': order,
+            },
+        )
 
 
 def noop(apps, schema_editor):

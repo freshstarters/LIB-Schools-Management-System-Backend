@@ -15,6 +15,7 @@ from core.integrations.google_oauth import (
     GoogleSignInUnavailable,
     google_credentials_present,
 )
+from core.service.audit_service import write_audit_event
 from core.service.auth import (
     DOOR_DEMO,
     REFRESH_SECONDS,
@@ -210,6 +211,21 @@ def _reject_subdomain_mismatch(request, user):
     if matches:
         return
     logger.warning("tenant jwt mismatch path=%s slug=%s", request.path, host_slug or "")
+    write_audit_event(
+        actor=user,
+        role="",
+        app_scope="core",
+        module="security",
+        entity_type="User",
+        entity_id=user.pk,
+        action="tenant_mismatch",
+        after_json={
+            "path": request.path,
+            "host_slug": host_slug or "",
+            "token_slug": user.school.slug if user.school_id else "",
+        },
+        headline="Rejected subdomain tenant mismatch",
+    )
     raise EnvelopeError(403, "tenant_mismatch", TENANT_MISMATCH)
 
 

@@ -6,9 +6,137 @@ from django.db import migrations, models
 
 
 def seed_profile(apps, schema_editor):
-    from demo.service.school_service import ensure_school_profile
+    if schema_editor.connection.alias != 'default':
+        return
+    from decimal import Decimal
 
-    ensure_school_profile()
+    AcademicYear = apps.get_model('demo', 'AcademicYear')
+    Campus = apps.get_model('demo', 'Campus')
+    Division = apps.get_model('demo', 'Division')
+    GradeLevel = apps.get_model('demo', 'GradeLevel')
+    MarkingPeriod = apps.get_model('demo', 'MarkingPeriod')
+    SchoolConfig = apps.get_model('demo', 'SchoolConfig')
+
+    divisions_spec = (
+        ('ece', 'Early Childhood', 1),
+        ('elementary', 'Elementary', 2),
+        ('junior-high', 'Junior High', 3),
+        ('senior-high', 'Senior High', 4),
+    )
+    grades_spec = (
+        ('Nursery', 'ece', 1),
+        ('ABC', 'ece', 2),
+        ('K1', 'ece', 3),
+        ('K2', 'ece', 4),
+        ('Grade 1', 'elementary', 5),
+        ('Grade 2', 'elementary', 6),
+        ('Grade 3', 'elementary', 7),
+        ('Grade 4', 'elementary', 8),
+        ('Grade 5', 'elementary', 9),
+        ('Grade 6', 'elementary', 10),
+        ('Grade 7', 'junior-high', 11),
+        ('Grade 8', 'junior-high', 12),
+        ('Grade 9', 'junior-high', 13),
+        ('Grade 10', 'senior-high', 14),
+        ('Grade 11', 'senior-high', 15),
+        ('Grade 12', 'senior-high', 16),
+    )
+    periods_spec = (
+        ('P1', 1, '2026-09-07', '2026-10-16'),
+        ('P2', 1, '2026-10-19', '2026-11-27'),
+        ('P3', 1, '2026-11-30', '2027-01-22'),
+        ('SEM1_EXAM', 1, '2027-01-25', '2027-02-05'),
+        ('P4', 2, '2027-02-08', '2027-03-19'),
+        ('P5', 2, '2027-03-22', '2027-04-30'),
+        ('P6', 2, '2027-05-03', '2027-06-11'),
+        ('SEM2_EXAM', 2, '2027-06-14', '2027-06-25'),
+    )
+    campuses_spec = (
+        (
+            'sinkor',
+            'Sinkor Main Campus',
+            'Tubman Boulevard, Sinkor, Monrovia',
+            'Sinkor & Central',
+            'Satoru Gojo',
+            tuple(f'Grade {n}' for n in range(1, 13)),
+        ),
+        (
+            'paynesville',
+            'Paynesville Campus',
+            'Red Light, Paynesville',
+            'Paynesville & ELWA',
+            'Beatrice Toe',
+            tuple(f'Grade {n}' for n in range(1, 13)),
+        ),
+        (
+            'gardnersville',
+            'Gardnersville Campus',
+            'Gardnersville, Monrovia',
+            'Gardnersville & Bushrod',
+            'Grace Johnson',
+            ('Nursery', 'ABC', 'K1', 'K2'),
+        ),
+    )
+
+    divisions = {}
+    for code, name, order in divisions_spec:
+        div, _ = Division.objects.get_or_create(
+            code=code,
+            defaults={'name': name, 'sort_order': order},
+        )
+        divisions[code] = div
+
+    grades = {}
+    for name, div_code, order in grades_spec:
+        grade, _ = GradeLevel.objects.get_or_create(
+            name=name,
+            defaults={'division': divisions[div_code], 'sort_order': order},
+        )
+        grades[name] = grade
+
+    year, _ = AcademicYear.objects.get_or_create(
+        label='2026/2027',
+        defaults={'is_current': True},
+    )
+    for code, semester, start, end in periods_spec:
+        MarkingPeriod.objects.get_or_create(
+            academic_year=year,
+            code=code,
+            defaults={
+                'semester': semester,
+                'start_date': start,
+                'end_date': end,
+                'is_locked': False,
+            },
+        )
+    for code, name, address, zone, lead, grade_names in campuses_spec:
+        campus, _ = Campus.objects.get_or_create(
+            code=code,
+            defaults={
+                'name': name,
+                'address': address,
+                'catchment_zone': zone,
+                'lead_staff': lead,
+            },
+        )
+        if not campus.grades_served.exists():
+            campus.grades_served.set([grades[g] for g in grade_names])
+
+    active = MarkingPeriod.objects.get(academic_year=year, code='P2')
+    SchoolConfig.objects.get_or_create(
+        singleton=True,
+        defaults={
+            'school_name': 'Gojo Institute',
+            'moe_registration_code': '',
+            'lrd_per_usd': Decimal('192.00'),
+            'pass_threshold': Decimal('70.00'),
+            'honor_roll_threshold': Decimal('85.00'),
+            'marking_period_weight': Decimal('60.00'),
+            'semester_exam_weight': Decimal('40.00'),
+            'academic_year': year,
+            'active_marking_period': active,
+        },
+    )
 
 
 def noop(apps, schema_editor):

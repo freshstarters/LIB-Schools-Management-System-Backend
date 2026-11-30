@@ -7,6 +7,7 @@ from django.http import JsonResponse
 
 from core.models import TenantSchool
 from core.models.platform import RESERVED_SLUGS
+from core.service.audit_service import write_audit_event
 from core.tenancy.claims import InvalidAccessToken, read_bearer
 from core.tenancy.context import activate_platform, activate_tenant, reset_context
 
@@ -99,6 +100,21 @@ class TenantResolutionMiddleware:
             return _error(403, "app_scope_rejected", "This token cannot be used on this application.")
         if claims.tenant_slug != school.slug:
             logger.warning("tenant jwt mismatch path=%s slug=%s", request.path, school.slug)
+            write_audit_event(
+                actor=None,
+                role="",
+                app_scope="core",
+                module="security",
+                entity_type="TenantSchool",
+                entity_id=school.pk,
+                action="tenant_mismatch",
+                after_json={
+                    "path": request.path,
+                    "request_slug": school.slug,
+                    "token_slug": claims.tenant_slug,
+                },
+                headline=f"Rejected tenant mismatch for {school.slug}",
+            )
             return _error(403, "tenant_mismatch", "Token tenant does not match the request.")
         activate_tenant(school)
         return None
