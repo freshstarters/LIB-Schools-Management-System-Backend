@@ -13,6 +13,7 @@ from core.models import RoleMembership, User
 from core.models.platform import account_username
 from demo.models import Campus
 from demo.service.dashboard_seed import seed_dashboard_domain
+from demo.service.grades_seed import seed_grades_domain
 from demo.service.guardian_seed import seed_family_guardians
 from demo.service.id_accounts_seed import seed_id_accounts
 from demo.service.population import population_plan
@@ -80,6 +81,8 @@ class Command(BaseCommand):
         self.stdout.write(f"dashboard_seed {dashboard}")
         guardians = seed_family_guardians()
         self.stdout.write(f"guardian_seed {guardians}")
+        grades = seed_grades_domain()
+        self.stdout.write(f"grades_seed {grades}")
 
 
 def _create_population(password, campuses):

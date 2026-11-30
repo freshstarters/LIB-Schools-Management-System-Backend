@@ -9,14 +9,24 @@ from django.utils import timezone
 
 from core.models import User
 from demo.models import (
+    AcademicYear,
     AttendanceRecord,
     AttendanceSession,
     Classroom,
+    GradeEntry,
+    MarkingPeriod,
     Student,
     StudentInvoice,
+    SubjectSummary,
+    TermSummary,
     WaecCandidate,
 )
 from demo.service.period_times import period_times_for_session
+from demo.service.promotion_service import preview_promotions
+from demo.service.report_service import (
+    build_student_report_card_pdf,
+    build_student_transcript_pdf,
+)
 from demo.service.timetable_service import classroom_payload
 
 NEW_PASSWORD = "Correct-horse-battery-9"
@@ -101,6 +111,59 @@ class SeedGojoDemoTests(TestCase):
         student_count = Student.objects.count()
         invoice_count = StudentInvoice.objects.count()
         attendance_count = AttendanceRecord.objects.count()
+        grade_entry_count = GradeEntry.objects.count()
+        subject_summary_count = SubjectSummary.objects.count()
+        term_summary_count = TermSummary.objects.count()
+        waec_count = WaecCandidate.objects.count()
+
+        self.assertGreater(grade_entry_count, 0)
+        self.assertGreater(subject_summary_count, 0)
+        self.assertGreater(term_summary_count, 0)
+        self.assertEqual(
+            set(
+                GradeEntry.objects.values_list("marking_period__code", flat=True).distinct()
+            ),
+            {"P1", "P2", "P3", "SEM1_EXAM", "P4", "P5", "P6", "SEM2_EXAM"},
+        )
+        self.assertEqual(
+            set(
+                MarkingPeriod.objects.filter(is_locked=True).values_list("code", flat=True)
+            ),
+            {"P1", "P2", "P3", "SEM1_EXAM"},
+        )
+        self.assertEqual(
+            WaecCandidate.objects.filter(mock_avg__isnull=True).count(),
+            0,
+        )
+        self.assertEqual(
+            set(WaecCandidate.objects.values_list("readiness_status", flat=True).distinct()),
+            {
+                WaecCandidate.Readiness.READY,
+                WaecCandidate.Readiness.FEE_PENDING,
+                WaecCandidate.Readiness.AT_RISK,
+            },
+        )
+
+        memberships = list(user.memberships.all())
+        report_pdf, _report_name = build_student_report_card_pdf(
+            satta_student.pk, {"scope": "annual"}, memberships, user
+        )
+        self.assertTrue(report_pdf.startswith(b"%PDF-"))
+        transcript_pdf, _transcript_name = build_student_transcript_pdf(
+            satta_student.pk, memberships, user
+        )
+        self.assertTrue(transcript_pdf.startswith(b"%PDF-"))
+
+        from_year = AcademicYear.objects.get(is_current=True)
+        to_year = AcademicYear.objects.filter(is_current=False).first()
+        self.assertIsNotNone(to_year)
+        promo = preview_promotions(
+            {"from_year": str(from_year.pk), "to_year": str(to_year.pk)},
+            memberships,
+        )
+        outcomes = {row["recommended_outcome"] for row in promo["rows"]}
+        self.assertTrue({"promoted", "retained", "graduated"}.issubset(outcomes))
+
         user.set_password(PASSWORD)
         user.display_name = "Changed"
         user.save()
@@ -117,3 +180,7 @@ class SeedGojoDemoTests(TestCase):
         self.assertEqual(Student.objects.count(), student_count)
         self.assertEqual(StudentInvoice.objects.count(), invoice_count)
         self.assertEqual(AttendanceRecord.objects.count(), attendance_count)
+        self.assertEqual(GradeEntry.objects.count(), grade_entry_count)
+        self.assertEqual(SubjectSummary.objects.count(), subject_summary_count)
+        self.assertEqual(TermSummary.objects.count(), term_summary_count)
+        self.assertEqual(WaecCandidate.objects.count(), waec_count)
