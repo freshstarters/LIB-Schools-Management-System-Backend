@@ -270,8 +270,9 @@
   - `WaecCandidate` already exists from the Principal Dashboard work. Extend it with any tracker-only fields still missing, and recalculate `readiness_status` on fee/mock/lab edits.
   - Endpoints: `/api/demo/v1/waec/candidates/` (list, filter by campus/exam level/readiness, create/update, bulk sync from Grade 9 & Grade 12 rosters).
   - Wire `WAEC / WASSCE Tracker` subtab in `GradesScreen` with readiness KPIs, candidate table, candidate detail modal, and direct deep-link from Principal Dashboard WAEC compliance alerts. The business manager's Grades & WAEC item opens on this subtab. The gradebook subtab is hidden for the business manager, and exam-fee status remains editable there. The Vice Principal for Instruction can update the academic readiness fields.
+  - Persist active subtab and filter query parameters in the URL across `GradesScreen` (`tab`, `classroom`, `subject`, `period`, `campus`, `exam_level`, `readiness`), `AttendanceScreen` (`campus`, `classroom`, `date`), and `DashboardScreen` (`combo`, `cashflow`) so refreshes and deep-links restore the exact view.
 - **Reviewer Checks:**
-  - Clicking `Inspect WAEC` on the Principal Dashboard opens `Grades -> WAEC / WASSCE Tracker` filtered to candidates needing attention.
+  - Clicking `Inspect WAEC` on the Principal Dashboard opens `Grades -> WAEC / WASSCE Tracker` filtered to candidates needing attention, and refreshing preserves the active subtab and filters on Grades, Attendance, and Dashboard.
   - Updating a candidate's WAEC fee status or mock exam average automatically recalculates `readiness_status`.
   - A business manager can update exam-fee status on the tracker and cannot edit gradebook scores.
 
@@ -284,9 +285,11 @@
   - HTML/CSS print templates for Gojo Institute Report Card (school crest/header, student & campus info, P1–P6 + Sem 1/2 + Yearly table, attendance summary, conduct remarks, grading scale legend, Principal & Homeroom signature lines) and Official Senior High Transcript.
   - Endpoints: `GET /api/demo/v1/reports/student/<id>/report-card.pdf`, `GET /api/demo/v1/reports/student/<id>/transcript.pdf`, `POST /api/demo/v1/reports/class/<id>/bulk-report-cards/` (async Celery task returning job status & presigned download URL), `GET /api/demo/v1/reports/class/<id>/grade-sheet.csv`.
   - Frontend download actions in `GradesScreen` and `StudentInspectorDrawer` with progress polling for bulk class exports.
+  - Add `All Subjects (Weighted Avg)` classroom matrix mode to `GradesScreen`, support clearing an entered score back to `null` (audited) with an unsaved-edits confirmation guard before switching selectors or navigating away, and wire cross-pane links (clicking a student name in `GradesScreen` or `AttendanceScreen` opens `/students/<id>`; `StudentInspectorDrawer` academic/attendance tiles deep-link to that student's classroom gradebook and attendance register).
 - **Reviewer Checks:**
   - Generated PDF opens cleanly, shows accurate P1–P6 scores, weighted averages, attendance, and zero layout overflow.
   - Bulk generation runs asynchronously via Celery without blocking HTTP workers and stores output in configured object storage.
+  - Teachers can clear a score back to empty, receive an unsaved-changes confirmation when switching selectors with dirty edits, switch to `All Subjects (Weighted Avg)` for a class, and jump between `StudentInspectorDrawer` and the classroom gradebook/attendance views.
 
 ### S4.4 — Automated Year-End Promotion & Retention Workflow (`demo`)
 - **Goal:** Build the year-end student promotion engine allowing Registrar/Principal to preview pass/fail/probation/graduation outcomes against Liberian promotion criteria, apply audited overrides, and batch-enroll students into the next Academic Year.
@@ -295,8 +298,8 @@
 - **SCOPE:** Milestone M4
 - **Deliverables:**
   - `demo/service/promotion_service.py`: Evaluates every active student in an academic year (`Promoted`, `Probation`, `Retained`, `Graduated` for Grade 12) based on configurable yearly average (>= 70%) and core subjects rule.
-  - Endpoints: `GET /api/demo/v1/promotions/preview/?from_year=...&to_year=...`, `POST /api/demo/v1/promotions/execute/` (atomic transaction recording `PromotionDecision`, updating student grade/classroom for new year, or marking Grade 12 as `Graduated`).
-  - Frontend Promotion Modal/Wizard inside `GradesScreen` / `SettingsScreen` with inline override dropdown + mandatory override reason and confirmation dialog.
+  - Endpoints: `GET /api/demo/v1/promotions/preview/?from_year=...&to_year=...`, `POST /api/demo/v1/promotions/execute/` (atomic transaction recording `PromotionDecision`, updating student grade/classroom for new year, or marking Grade 12 as `Graduated`), plus `POST /api/demo/v1/academic-years/<id>/clone-structure/` to clone classrooms and subject assignments from the prior Academic Year into the target year.
+  - Frontend Promotion Modal/Wizard inside `GradesScreen` / `SettingsScreen` with inline override dropdown + mandatory override reason, one-click prior-year classroom/subject cloning step when the target year has no sections yet, and confirmation dialog.
 - **Reviewer Checks:**
   - Executing promotion is atomic and idempotent (cannot double-promote a student for the same academic year).
   - Grade 12 passing students transition to `Graduated`; failing students default to `Retained` unless explicitly overridden with an audited reason.
@@ -340,10 +343,10 @@
 - **PRD Acceptance:** AC-43, AC-44, AC-45, AC-46, AC-47
 - **SCOPE:** Milestone M5
 - **Deliverables:**
-  - `StudentInvoice`, `PaymentReceipt`, and `ExamClearance` already exist from the Principal Dashboard work. Add `FeeSchedule` (academic_year, campus, division, session [`Morning`, `Evening`], tuition_lrd, registration_id_lrd, uniform_books_lrd, waec_pta_lrd) and any void/override fields still missing.
-  - `demo/service/finance_service.py`: Atomic ledger updates with `select_for_update()`, Exam Clearance auto-recalculation, WAEC exam fee status sync, and PDF receipt generator (`GET /api/demo/v1/fees/receipts/<id>.pdf`).
-  - Endpoints: `/api/demo/v1/fees/schedules/`, `/fees/invoices/`, `/fees/payments/`, `/fees/payments/<id>/void/`, `/fees/clearance/override/`.
-  - Wire `FeesScreen` with `Student Invoices`, `Fee Schedule`, and `Payment Ledger` subtabs, summary stat cards, `Record Payment` modal (with LRD/USD currency toggle & live conversion preview), destructive `Void Receipt` confirm modal, and printable PDF receipt button.
+  - `StudentInvoice`, `PaymentReceipt`, and `ExamClearance` already exist from the Principal Dashboard work. Add `FeeSchedule` (academic_year, campus, division, session [`Morning`, `Evening`], tuition_lrd, registration_id_lrd, uniform_books_lrd, waec_pta_lrd), configurable `hold_blocks_portal_report_card` on `SchoolConfig`, and any void/override fields still missing.
+  - `demo/service/finance_service.py`: Atomic ledger updates with `select_for_update()`, Exam Clearance auto-recalculation, WAEC exam fee status sync, batch invoice generation for active/promoted students against active Morning/Evening `FeeSchedule` rows, and PDF receipt generator (`GET /api/demo/v1/fees/receipts/<id>.pdf`).
+  - Endpoints: `/api/demo/v1/fees/schedules/`, `/fees/invoices/`, `POST /api/demo/v1/fees/invoices/generate-batch/`, `/fees/payments/`, `/fees/payments/<id>/void/`, `/fees/clearance/override/`.
+  - Wire `FeesScreen` with `Student Invoices`, `Fee Schedule`, and `Payment Ledger` subtabs, summary stat cards, `Record Payment` modal (with LRD/USD currency toggle & live conversion preview), destructive `Void Receipt` confirm modal, printable PDF receipt button, and a direct finance deep-link from `StudentInspectorDrawer` balance/clearance tiles to that student's invoice in `/fees`.
 - **Reviewer Checks:**
   - Recording a `USD 100.00` payment at `1 USD = 192 LRD` settles `LRD 19,200.00` and preserves the snapshot even if the school later changes the FX rate to `195`.
   - Voiding a receipt reverses `paid_lrd` and `balance_lrd`, re-evaluates `ExamClearance`, and logs a high-priority Audit event.
@@ -438,7 +441,7 @@
 - **Deliverables:**
   - `AuditEvent` and `write_audit_event` already exist from the Principal Dashboard work. Extend the helper across Auth, Grades, Grade Locks, Finance Payments/Voids, Exam Clearance Overrides, Admissions Conversions, Attendance, Settings, and AI Assist. Failed sign-ins and tenant-mismatch events go through `write_audit_event`.
   - `GET /api/demo/v1/audit-logs/` (paginated, filterable by `actor`, `module`, `entity_type`, `date_from`, `date_to`, strictly role-scoped: Principal sees all, Registrar academic, Business Manager finance).
-  - Wire `AuditDrawer` (`36rem` sheet) and live dashboard audit headline ticker.
+  - Wire `AuditDrawer` (`36rem` sheet), live dashboard audit headline ticker, and mobile topbar access for both the `LRD + USD` currency toggle and the labeled/icon Audit Log drawer trigger on viewports `< 768px`.
 - **Reviewer Checks:**
   - Voiding a receipt, unlocking a grade period, and changing a score each appear immediately in the Audit Drawer with before/after diff values.
   - `AuditEvent` records expose no update or delete endpoints.
@@ -451,7 +454,8 @@
 - **Deliverables:**
   - `demo/models/communications.py`: Add `ParentInquiry` (guardian, student, category [`Academic`, `Fees & Clearance`, `Welfare`, `Transport`, `General`], subject, message, status [`Open`, `In Review`, `Resolved`], staff_reply, replied_by).
   - Portal APIs: `GET /api/demo/v1/portal/parent/children/`, `/children/<id>/overview/`, `/children/<id>/attendance/`, `/children/<id>/grades/`, `/children/<id>/fees/`, `PATCH /portal/parent/preferences/` (SMS/WhatsApp consent), `GET/POST /portal/parent/inquiries/` (plus staff response endpoint).
-  - Frontend `ParentPortalLayout` with child switcher, Overview cards, Attendance tab, Grades & Report Card PDF tab, Fees & Receipts PDF tab, Announcements tab, and Inquiries tab.
+  - Frontend `ParentPortalLayout` with child switcher, Overview cards, Attendance tab, Grades & Report Card PDF tab (enforcing `hold_blocks_portal_report_card` with a clear Business Manager clearance hold notice when a child is on `Hold`), Fees & Receipts PDF tab, Announcements tab, and Inquiries tab.
+  - Add a staff `Parent Inquiries` triage subtab (with unread/open count badge and reply drawer) in `AnnouncementsScreen` so Principal, Registrar, VP Student Affairs, and Business Manager can view, filter, update status, and reply to incoming `ParentInquiry` threads.
 - **Reviewer Checks:**
   - Automated security test confirms Parent A receives `403`/`404` when requesting Parent B's child ID across every portal endpoint.
   - Parent can download their own child's PDF report card and fee receipt and toggle SMS consent.
@@ -462,7 +466,7 @@
 - **PRD Acceptance:** AC-05, AC-59
 - **SCOPE:** Milestone M6
 - **Deliverables:**
-  - Portal APIs: `GET /api/demo/v1/portal/student/me/` (overview, timetable, attendance, published grades, WAEC readiness if Grade 9/12, active library loans, PDF materials for the student's grade and department, invoices, receipts, exam clearance, assigned bus route & stops, announcements) and PDF report card download (only for published/locked periods).
+  - Portal APIs: `GET /api/demo/v1/portal/student/me/` (overview, timetable, attendance, published grades, WAEC readiness if Grade 9/12, active library loans, PDF materials for the student's grade and department, invoices, receipts, exam clearance, assigned bus route & stops, announcements) and PDF report card download (only for published/locked periods, respecting `hold_blocks_portal_report_card` with a clear clearance hold notice when on `Hold`).
   - Frontend `StudentPortalLayout` displaying weekly 6-period timetable, attendance summary, grades & downloadable report cards, borrowed books with due dates, PDF materials with view and download, a fees card, bus route card, and announcements.
 - **Reviewer Checks:**
   - Student cannot view unpublished/draft grades or access any staff/parent/other-student endpoints (`403`).
@@ -673,7 +677,7 @@
 ### S9.4 — End-to-End Load, Security & Offline PWA Production Readiness QA
 - **Goal:** Execute full production readiness verification across Gojo School (`demo` + React PWA) and General Multi-Tenant SMS (`core`), validating performance targets, RBAC/security hardening, PWA offline stress tests, and deployment checklists.
 - **Repos:** Backend, Frontend
-- **PRD Acceptance:** All AC-01 through AC-69 & Section 7 NFRs
+- **PRD Acceptance:** All AC-01 through AC-72 & Section 7 NFRs
 - **SCOPE:** Milestone M9; Prerequisite PR-10
 - **Deliverables:**
   - Synthetic 10,000-student benchmark script verifying P95 API read latency < 250ms on PostgreSQL with verified indexes (`EXPLAIN ANALYZE`).

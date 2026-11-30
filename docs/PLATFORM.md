@@ -1,6 +1,6 @@
 # Platform scaffold
 
-S1.1 wires PostgreSQL, Redis, and Celery, and leaves the multi-tenancy engine for S1.2. `core` does not import `demo`. Requests for Gojo School will live under `/api/demo/v1/`. The general SMS will live under `/api/v1/`.
+The platform layer wires PostgreSQL, Redis, Celery, and the multi-tenancy engine. `core` does not import `demo`. Requests for Gojo School live under `/api/demo/v1/`. The general SMS lives under `/api/v1/`.
 
 ## Environment
 
@@ -75,7 +75,7 @@ A running process cannot report PostgreSQL as `unconfigured`, because a missing 
 
 Any other check value returns `503` and `"status": "degraded"`.
 
-`GET /api/schema/` serves the OpenAPI document. It is public until authentication arrives in S1.3. This story does not mount Swagger or ReDoc.
+`GET /api/schema/` serves the OpenAPI document. Swagger and ReDoc are not mounted.
 
 DRF errors use this envelope. `fields` is always an object. Non-field validation messages sit under `non_field_errors`.
 

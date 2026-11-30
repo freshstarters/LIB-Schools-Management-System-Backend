@@ -34,7 +34,7 @@ The tuition workflow supports direct collections through Lonestar Cell MTN Mobil
 
 Accepted applicants in the admissions pipeline transition into enrolled students through a guided enrollment workflow:
 - Verifies entrance exam scores and applicant profile.
-- Assigns an official student identification number (`STU-` prefix), campus, division, and homeroom section.
+- Assigns an official student identification number (`GI-YYYY-NNNN` format), campus, division, and homeroom section.
 - Links guardian account contacts and binds the student to the active grade-level fee schedule.
 - Immediately reflects the student across directory searches, grade registers, and enrollment counters.
 
