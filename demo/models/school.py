@@ -120,6 +120,7 @@ class SchoolConfig(models.Model):
         choices=AbsenceAlertTrigger.choices,
         default=AbsenceAlertTrigger.AUTO,
     )
+    hold_blocks_portal_report_card = models.BooleanField(default=False)
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):

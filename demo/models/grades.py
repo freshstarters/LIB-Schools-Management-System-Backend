@@ -141,3 +141,67 @@ class TermSummary(models.Model):
 
     def __str__(self):
         return f"{self.student_id} {self.classroom_id}"
+
+
+class ReportExportJob(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        RUNNING = "running", "Running"
+        COMPLETED = "completed", "Completed"
+        FAILED = "failed", "Failed"
+
+    class Scope(models.TextChoices):
+        ANNUAL = "annual", "Annual"
+        SEMESTER_1 = "semester_1", "Semester 1"
+        SEMESTER_2 = "semester_2", "Semester 2"
+        PERIOD = "period", "Marking Period"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    classroom = models.ForeignKey(
+        "demo.Classroom",
+        on_delete=models.CASCADE,
+        related_name="report_export_jobs",
+    )
+    academic_year = models.ForeignKey(
+        "demo.AcademicYear",
+        on_delete=models.PROTECT,
+        related_name="report_export_jobs",
+    )
+    requested_by = models.ForeignKey(
+        "core.User",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="report_export_jobs",
+    )
+    status = models.CharField(
+        max_length=16,
+        choices=Status.choices,
+        default=Status.PENDING,
+    )
+    scope = models.CharField(
+        max_length=16,
+        choices=Scope.choices,
+        default=Scope.ANNUAL,
+    )
+    marking_period = models.ForeignKey(
+        "demo.MarkingPeriod",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="report_export_jobs",
+    )
+    total_students = models.PositiveIntegerField(default=0)
+    processed_students = models.PositiveIntegerField(default=0)
+    storage_key = models.CharField(max_length=320, blank=True, default="")
+    file_name = models.CharField(max_length=200, blank=True, default="")
+    error_message = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"ReportExportJob {self.pk} ({self.status})"

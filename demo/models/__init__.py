@@ -9,7 +9,7 @@ from demo.models.academics import (
 from demo.models.admissions import AdmissionApplicant
 from demo.models.attendance import AbsenceAlert, AttendanceRecord, AttendanceSession
 from demo.models.finance import ExamClearance, PaymentReceipt, StudentInvoice
-from demo.models.grades import GradeEntry, SubjectSummary, TermSummary
+from demo.models.grades import GradeEntry, ReportExportJob, SubjectSummary, TermSummary
 from demo.models.library import LibraryBook
 from demo.models.people import (
     AuthorizedPickup,
@@ -51,6 +51,7 @@ __all__ = [
     "LibraryBook",
     "MarkingPeriod",
     "PaymentReceipt",
+    "ReportExportJob",
     "SchoolConfig",
     "StaffProfile",
     "Student",
