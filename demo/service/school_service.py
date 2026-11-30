@@ -282,13 +282,16 @@ def update_settings(actor_memberships, payload, config):
         config.moe_registration_code = str(payload["moe_registration_code"]).strip()
     if "lrd_per_usd" in payload:
         config.lrd_per_usd = _positive_rate(payload["lrd_per_usd"])
+    grading_changed = False
     if "pass_threshold" in payload:
         config.pass_threshold = _percent(payload["pass_threshold"], "pass_threshold")
+        grading_changed = True
     if "honor_roll_threshold" in payload:
         config.honor_roll_threshold = _percent(
             payload["honor_roll_threshold"],
             "honor_roll_threshold",
         )
+        grading_changed = True
     if "marking_period_weight" in payload or "semester_exam_weight" in payload:
         marking = (
             _percent(payload["marking_period_weight"], "marking_period_weight")
@@ -304,6 +307,7 @@ def update_settings(actor_memberships, payload, config):
             _invalid("marking_period_weight", "Grading weights must sum to 100%.")
         config.marking_period_weight = marking
         config.semester_exam_weight = exam
+        grading_changed = True
     if "academic_year_id" in payload:
         year = _year(payload["academic_year_id"])
         AcademicYear.objects.exclude(pk=year.pk).update(is_current=False)
@@ -325,6 +329,10 @@ def update_settings(actor_memberships, payload, config):
             _invalid("absence_alert_trigger", "Choose auto or manual.")
         config.absence_alert_trigger = trigger
     config.save()
+    if grading_changed:
+        from demo.service.grading_service import on_grading_settings_changed
+
+        on_grading_settings_changed(memberships=actor_memberships)
     return config
 
 
@@ -432,8 +440,6 @@ def update_year(year, payload):
                 period.start_date = _date(item["start_date"], "start_date")
             if "end_date" in item:
                 period.end_date = _date(item["end_date"], "end_date")
-            if "is_locked" in item:
-                period.is_locked = bool(item["is_locked"])
             if period.start_date and period.end_date and period.end_date < period.start_date:
                 _invalid("end_date", "The end date is before the start date.")
             period.save()

@@ -219,7 +219,7 @@ def get_student(memberships, student_id):
     return students_for_actor(memberships).filter(pk=student_id).first()
 
 
-def enroll_student(payload, *, photo=None):
+def enroll_student(payload, *, photo=None, memberships=None, actor=None):
     full_name = _required_text(payload.get("full_name"), "full_name")
     campus = _campus(payload.get("campus_id"))
     classroom = _classroom(payload.get("classroom_id"))
@@ -252,13 +252,26 @@ def enroll_student(payload, *, photo=None):
         StudentWelfare.objects.create(student=student)
         if "primary_guardian_id" in payload:
             assign_primary_guardian(student, payload.get("primary_guardian_id"))
+        from demo.service.grading_service import on_student_classroom_change
+
+        on_student_classroom_change(
+            student,
+            None,
+            classroom,
+            actor=actor,
+            memberships=memberships or [],
+        )
     return student_payload(student)
 
 
-def update_student(student, payload, *, photo=None, memberships=None):
+def update_student(student, payload, *, photo=None, memberships=None, actor=None):
     roles = {row.role for row in (memberships or [])}
     if not roles.intersection(OFFICE_ROLES):
         raise PermissionDenied()
+
+    old_classroom = student.current_classroom
+    classroom_changed = False
+    withdrew = False
 
     if "full_name" in payload:
         student.full_name = _required_text(payload.get("full_name"), "full_name")
@@ -270,6 +283,9 @@ def update_student(student, payload, *, photo=None, memberships=None):
             _invalid("classroom_id", "Classroom must belong to the selected campus.")
         student.campus = campus
         student.current_classroom = classroom
+        classroom_changed = (old_classroom.pk if old_classroom else None) != (
+            classroom.pk if classroom else None
+        )
     if "date_of_birth" in payload:
         student.date_of_birth = _date(payload.get("date_of_birth"), "date_of_birth")
     if "gender" in payload:
@@ -284,6 +300,8 @@ def update_student(student, payload, *, photo=None, memberships=None):
         new_status = _status(payload.get("status"))
         if new_status == Student.Status.WITHDRAWN and student.status != Student.Status.WITHDRAWN:
             _apply_withdraw(student)
+            withdrew = True
+            classroom_changed = True
         else:
             student.status = new_status
             if new_status == Student.Status.GRADUATED:
@@ -313,6 +331,27 @@ def update_student(student, payload, *, photo=None, memberships=None):
         )
     if "primary_guardian_id" in payload:
         assign_primary_guardian(student, payload.get("primary_guardian_id"))
+    if classroom_changed:
+        from demo.service.grading_service import (
+            on_student_classroom_change,
+            on_student_withdrawn,
+        )
+
+        if withdrew:
+            on_student_withdrawn(
+                student,
+                old_classroom,
+                actor=actor,
+                memberships=memberships or [],
+            )
+        else:
+            on_student_classroom_change(
+                student,
+                old_classroom,
+                student.current_classroom,
+                actor=actor,
+                memberships=memberships or [],
+            )
     return student_payload(student)
 
 
@@ -374,9 +413,18 @@ def _primary_guardian_payload(student):
     }
 
 
-def withdraw_student(student):
+def withdraw_student(student, *, actor=None, memberships=None):
+    old_classroom = student.current_classroom
     _apply_withdraw(student)
     student.save()
+    from demo.service.grading_service import on_student_withdrawn
+
+    on_student_withdrawn(
+        student,
+        old_classroom,
+        actor=actor,
+        memberships=memberships or [],
+    )
     return student_payload(student)
 
 

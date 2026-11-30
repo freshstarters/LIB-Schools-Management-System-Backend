@@ -202,6 +202,7 @@ def replace_subjects(classroom, payload):
             "subjects",
             f"Remove timetable slots for {names} before dropping those subjects.",
         )
+    removed_ids = [row.subject_id for row in removing]
     with transaction.atomic():
         for row in removing:
             row.delete()
@@ -211,6 +212,10 @@ def replace_subjects(classroom, payload):
                 subject=subject,
                 defaults={"teacher": teacher},
             )
+        if removed_ids:
+            from demo.service.grading_service import on_subjects_replaced
+
+            on_subjects_replaced(classroom, removed_ids)
     classroom = (
         Classroom.objects.select_related(
             "campus",
