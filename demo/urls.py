@@ -84,6 +84,11 @@ from demo.views.teachers import (
     TeacherReactivateView,
     TeacherResetPasswordView,
 )
+from demo.views.waec import (
+    WaecCandidateDetailView,
+    WaecCandidateListView,
+    WaecCandidateSyncView,
+)
 from core.views.auth import (
     AccountPasswordResetView,
     GoogleView,
@@ -171,6 +176,13 @@ urlpatterns = [
         "grades/periods/<uuid:period_id>/unlock/",
         GradePeriodUnlockView.as_view(),
         name="demo-grades-period-unlock",
+    ),
+    path("waec/candidates/", WaecCandidateListView.as_view(), name="demo-waec-candidates"),
+    path("waec/candidates/sync/", WaecCandidateSyncView.as_view(), name="demo-waec-candidates-sync"),
+    path(
+        "waec/candidates/<uuid:candidate_id>/",
+        WaecCandidateDetailView.as_view(),
+        name="demo-waec-candidate-detail",
     ),
     path(
         "grades/semesters/<int:semester>/lock/",
