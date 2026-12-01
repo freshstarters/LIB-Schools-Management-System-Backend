@@ -423,7 +423,29 @@ def list_candidates(params, memberships, actor):
         del Prefetch_students
 
     rows = list(filtered_qs.order_by("exam_level", "student__full_name", "candidate_number"))
-    student_ids = [row.student_id for row in rows]
+    total_filtered = len(rows)
+    raw_page = (params.get("page") or "").strip() if isinstance(params.get("page"), str) else params.get("page")
+    raw_size = (params.get("page_size") or "").strip() if isinstance(params.get("page_size"), str) else params.get("page_size")
+    if raw_page not in (None, ""):
+        try:
+            page = max(1, int(raw_page))
+        except (TypeError, ValueError):
+            page = 1
+        try:
+            page_size = min(100, max(1, int(raw_size or 50)))
+        except (TypeError, ValueError):
+            page_size = 50
+        total_pages = max(1, (total_filtered + page_size - 1) // page_size)
+        page = min(page, total_pages)
+        start = (page - 1) * page_size
+        page_rows = rows[start : start + page_size]
+    else:
+        page = 1
+        page_size = max(1, total_filtered)
+        total_pages = 1
+        page_rows = rows
+
+    student_ids = [row.student_id for row in page_rows]
     gradebook_map = _gradebook_averages(student_ids, year.pk, roles)
 
     subjects = list(Subject.objects.order_by("sort_order", "name").values_list("name", flat=True))
@@ -435,13 +457,19 @@ def list_candidates(params, memberships, actor):
         "summary": summary,
         "permissions": perms,
         "subjects": subjects,
+        "pagination": {
+            "page": page,
+            "page_size": page_size,
+            "total": total_filtered,
+            "total_pages": total_pages,
+        },
         "candidates": [
             _serialize_candidate(
                 row,
                 can_see_finance=perms["can_see_finance"],
                 gradebook_avg=gradebook_map.get(row.student_id),
             )
-            for row in rows
+            for row in page_rows
         ],
     }
 

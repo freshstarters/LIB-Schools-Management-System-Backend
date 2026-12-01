@@ -530,7 +530,39 @@ def preview_promotions(query_params, memberships):
             }
         )
 
+    search = (query_params.get("q") or "").strip().lower()
+    if search:
+        rows = [
+            item
+            for item in rows
+            if search in item["full_name"].lower()
+            or search in item["student_code"].lower()
+            or search in item["from_classroom_name"].lower()
+            or search in item["campus_name"].lower()
+        ]
+
     rows.sort(key=lambda item: item["student_code"])
+    total_filtered = len(rows)
+    raw_page = query_params.get("page")
+    raw_size = query_params.get("page_size")
+    if raw_page not in (None, ""):
+        try:
+            page = max(1, int(raw_page))
+        except (TypeError, ValueError):
+            page = 1
+        try:
+            page_size = min(100, max(1, int(raw_size or 50)))
+        except (TypeError, ValueError):
+            page_size = 50
+        total_pages = max(1, (total_filtered + page_size - 1) // page_size)
+        page = min(page, total_pages)
+        start = (page - 1) * page_size
+        paged_rows = rows[start : start + page_size]
+    else:
+        page = 1
+        page_size = max(1, total_filtered)
+        total_pages = 1
+        paged_rows = rows
 
     return {
         "from_academic_year": {"id": str(from_year.pk), "label": from_year.label},
@@ -540,7 +572,13 @@ def preview_promotions(query_params, memberships):
         "target_year_classroom_count": len(target_classrooms),
         "target_year_classrooms": [_classroom_option_payload(room) for room in target_classrooms],
         "summary": counts,
-        "rows": rows,
+        "pagination": {
+            "page": page,
+            "page_size": page_size,
+            "total": total_filtered,
+            "total_pages": total_pages,
+        },
+        "rows": paged_rows,
     }
 
 

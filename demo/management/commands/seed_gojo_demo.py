@@ -12,6 +12,7 @@ from django.db import transaction
 from core.models import RoleMembership, User
 from core.models.platform import account_username
 from demo.models import Campus
+from demo.service.avatar_seed import seed_profile_avatars
 from demo.service.dashboard_seed import seed_dashboard_domain
 from demo.service.grades_seed import seed_grades_domain
 from demo.service.guardian_seed import seed_family_guardians
@@ -83,6 +84,8 @@ class Command(BaseCommand):
         self.stdout.write(f"guardian_seed {guardians}")
         grades = seed_grades_domain()
         self.stdout.write(f"grades_seed {grades}")
+        avatars = seed_profile_avatars()
+        self.stdout.write(f"avatar_seed {avatars}")
 
 
 def _create_population(password, campuses):

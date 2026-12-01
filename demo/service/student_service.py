@@ -19,10 +19,13 @@ from demo.models import (
     Campus,
     Classroom,
     ConductNote,
+    ExamClearance,
     GuardianProfile,
+    SchoolConfig,
     Student,
     StudentGuardianLink,
     StudentWelfare,
+    TermSummary,
 )
 from demo.service.timetable_service import classrooms_for_actor, monrovia_today
 
@@ -119,6 +122,11 @@ def students_for_actor(memberships):
         ),
         invoice_prefetch(),
         clearance_prefetch(),
+        Prefetch(
+            "term_summaries",
+            queryset=TermSummary.objects.select_related("classroom").order_by("-updated_at"),
+            to_attr="prefetched_term_summaries",
+        ),
     )
     office = frozenset(
         {
@@ -207,11 +215,48 @@ def list_summary(queryset):
     """
     base = queryset.model.objects.filter(pk__in=queryset.values("pk"))
     default_visible = base.filter(status__in=DEFAULT_LIST_STATUSES)
+    config = SchoolConfig.objects.only("academic_year_id", "active_marking_period_id").first()
+    year_id = config.academic_year_id if config else None
+    period_id = config.active_marking_period_id if config else None
+
+    honor_q = Q(status=Student.Status.HONOR_ROLL)
+    at_risk_q = Q(status=Student.Status.AT_RISK)
+    if year_id:
+        honor_q |= Q(
+            term_summaries__standing=TermSummary.Standing.HONOR_ROLL,
+            term_summaries__classroom__academic_year_id=year_id,
+        )
+        at_risk_q |= Q(
+            term_summaries__standing=TermSummary.Standing.FAIL,
+            term_summaries__classroom__academic_year_id=year_id,
+        )
+    else:
+        honor_q |= Q(term_summaries__standing=TermSummary.Standing.HONOR_ROLL)
+        at_risk_q |= Q(term_summaries__standing=TermSummary.Standing.FAIL)
+
+    exam_cleared = 0
+    if period_id:
+        exam_cleared = (
+            default_visible.filter(
+                exam_clearances__marking_period_id=period_id,
+                exam_clearances__status=ExamClearance.Status.CLEARED,
+            )
+            .distinct()
+            .count()
+        )
+    else:
+        exam_cleared = (
+            default_visible.filter(exam_clearances__status=ExamClearance.Status.CLEARED)
+            .distinct()
+            .count()
+        )
+
     return {
         "total": default_visible.count(),
-        "at_risk": default_visible.filter(status=Student.Status.AT_RISK).count(),
+        "at_risk": default_visible.filter(at_risk_q).distinct().count(),
         "waec_candidates": default_visible.filter(is_waec_candidate=True).count(),
-        "honor_roll": default_visible.filter(status=Student.Status.HONOR_ROLL).count(),
+        "honor_roll": default_visible.filter(honor_q).distinct().count(),
+        "exam_cleared": exam_cleared,
     }
 
 
@@ -603,6 +648,21 @@ def add_conduct(student, payload, *, actor, memberships):
     return conduct_payload(note)
 
 
+def _academic_yearly_avg(student):
+    rows = getattr(student, "prefetched_term_summaries", None)
+    if rows is None:
+        qs = TermSummary.objects.filter(student=student).order_by("-updated_at")
+        rows = list(qs)
+    if student.current_classroom_id:
+        for row in rows:
+            if row.classroom_id == student.current_classroom_id and row.yearly_avg is not None:
+                return float(row.yearly_avg)
+    for row in rows:
+        if row.yearly_avg is not None:
+            return float(row.yearly_avg)
+    return None
+
+
 def student_payload(student):
     classroom = student.current_classroom
     grade = classroom.grade_level if classroom else None
@@ -651,6 +711,7 @@ def student_payload(student):
             if student.yearly_attendance_pct is None
             else float(student.yearly_attendance_pct)
         ),
+        "academic_yearly_avg_pct": _academic_yearly_avg(student),
         "exam_clearance": _exam_clearance(student),
         "lrd_balance_lrd": _lrd_balance(student),
         "updated_at": student.updated_at.isoformat(),
