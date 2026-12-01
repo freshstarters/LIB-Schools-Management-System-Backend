@@ -225,6 +225,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     login_alias = models.CharField(max_length=64, blank=True, default="")
     password_change_required = models.BooleanField(default=False)
     display_name = models.CharField(max_length=200, blank=True)
+    avatar = models.ImageField(upload_to="avatars/", blank=True)
     phone = models.CharField(max_length=13, null=True, blank=True)
     app_scope = models.CharField(max_length=8, choices=AppScope.choices)
     school = models.ForeignKey(

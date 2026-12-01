@@ -214,6 +214,9 @@ def campus_id_for(user):
     return None
 
 
+from core.integrations.storage import photo_url
+
+
 def public_user(user):
     return {
         "id": str(user.pk),
@@ -225,6 +228,7 @@ def public_user(user):
         "tenant_slug": tenant_slug_for(user),
         "role": highest_role(user),
         "display_name": user.display_name,
+        "avatar_url": photo_url(getattr(user, "avatar", None)),
         "account": account_kind(user),
         "campus_id": campus_id_for(user),
     }
