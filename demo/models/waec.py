@@ -21,10 +21,10 @@ class WaecCandidate(models.Model):
         AT_RISK = "at_risk", "At Risk"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    student = models.OneToOneField(
+    student = models.ForeignKey(
         "demo.Student",
         on_delete=models.CASCADE,
-        related_name="waec_candidate",
+        related_name="waec_candidates",
     )
     academic_year = models.ForeignKey(
         "demo.AcademicYear",
@@ -53,6 +53,12 @@ class WaecCandidate(models.Model):
 
     class Meta:
         ordering = ["exam_level", "candidate_number", "student_id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["student", "academic_year"],
+                name="one_waec_candidate_per_student_year",
+            )
+        ]
 
     def __str__(self):
         return f"{self.exam_level} {self.student_id}"
