@@ -346,7 +346,7 @@
   - `StudentInvoice`, `PaymentReceipt`, and `ExamClearance` already exist from the Principal Dashboard work. Add `FeeSchedule` (academic_year, campus, division, session [`Morning`, `Evening`], tuition_lrd, registration_id_lrd, uniform_books_lrd, waec_pta_lrd), configurable `hold_blocks_portal_report_card` on `SchoolConfig`, and any void/override fields still missing.
   - `demo/service/finance_service.py`: Atomic ledger updates with `select_for_update()`, Exam Clearance auto-recalculation, WAEC exam fee status sync, batch invoice generation for active/promoted students against active Morning/Evening `FeeSchedule` rows, and PDF receipt generator (`GET /api/demo/v1/fees/receipts/<id>.pdf`).
   - Endpoints: `/api/demo/v1/fees/schedules/`, `/fees/invoices/`, `POST /api/demo/v1/fees/invoices/generate-batch/`, `/fees/payments/`, `/fees/payments/<id>/void/`, `/fees/clearance/override/`.
-  - Wire `FeesScreen` with `Student Invoices`, `Fee Schedule`, and `Payment Ledger` subtabs, summary stat cards, `Record Payment` modal (with LRD/USD currency toggle & live conversion preview), destructive `Void Receipt` confirm modal, printable PDF receipt button, and a direct finance deep-link from `StudentInspectorDrawer` balance/clearance tiles to that student's invoice in `/fees`.
+  - Wire `FeesScreen` with `Student Invoices`, `Fee Schedule`, and `Payment Ledger` subtabs, summary stat cards, `Record Payment` modal (with LRD/USD currency toggle & live conversion preview), destructive `Void Receipt` confirm modal, printable PDF receipt button, a Settings UI switch in `SettingsScreen` for `hold_blocks_portal_report_card`, and a direct finance deep-link from `StudentInspectorDrawer` balance/clearance tiles to that student's invoice in `/fees`.
 - **Reviewer Checks:**
   - Recording a `USD 100.00` payment at `1 USD = 192 LRD` settles `LRD 19,200.00` and preserves the snapshot even if the school later changes the FX rate to `195`.
   - Voiding a receipt reverses `paid_lrd` and `balance_lrd`, re-evaluates `ExamClearance`, and logs a high-priority Audit event.
@@ -429,6 +429,18 @@
   - After one seed run, the admissions board, fee schedule, library, bus route, and announcements list all show seeded rows.
   - A second run leaves applicant, invoice, loan, and announcement counts unchanged.
 
+### S5.8 — Gradebook, WAEC, Promotion & Shell UX Polish (`demo` + Frontend)
+- **Goal:** Deliver server-side pagination/search for Promotion Preview and WAEC Tracker, Report Card scope selection, Gradebook active-period defaults, circular brand/profile frames, SVG right-arrow icons, `Clear filters` controls across filtered views, and lightweight generated PNG avatars for seeded users.
+- **Repos:** Backend (`core`, `demo`), Frontend
+- **PRD Acceptance:** AC-14, AC-26, AC-37, AC-39, AC-40, AC-41, AC-42, Section 7
+- **SCOPE:** Milestone M5
+- **Deliverables:**
+  - Backend: Add `?q=&page=&page_size=` pagination on `/api/demo/v1/promotions/preview/` and `/api/demo/v1/waec/candidates/`, add `core.User.avatar` (exposed as `avatar_url`) via migration, serve `MEDIA_URL` in `DEBUG`, and generate lightweight deterministic PNG avatars for seeded `User` and `Student` records in `seed_gojo_demo`.
+  - Frontend: Paginate `PromotionWizardModal` and `WaecTrackerPanel`, add Report Card scope selector (`Annual`, `Semester 1`, `Semester 2`, `Period`) + Senior High Transcript action in `GradesScreen`, default Gradebook period to `active_marking_period_id` with `(Active)` / `(Locked)` labels, update logo/avatar frames to `rounded-full` (app + `UI-template/template1.html`), replace text `→` / `&rarr;` with a reusable SVG icon (`ArrowRightIcon`), and add `Clear filters` buttons across all filtered directory/tracker toolbars (app + `UI-template/template1.html`).
+- **Reviewer Checks:**
+  - Promotion Preview and WAEC Tracker load 50-row pages quickly without browser freeze.
+  - All logo/profile frames are circular, all right-arrows use SVG icons, `Clear filters` resets active filters, and seeded users display lightweight generated PNG avatars.
+
 ---
 
 ## Sprint 6 — Parent/Guardian Portal, Student Portal, Audit Drawer & Full PWA Offline-First Sync (`demo`)
@@ -440,7 +452,7 @@
 - **SCOPE:** Milestone M6
 - **Deliverables:**
   - `AuditEvent` and `write_audit_event` already exist from the Principal Dashboard work. Extend the helper across Auth, Grades, Grade Locks, Finance Payments/Voids, Exam Clearance Overrides, Admissions Conversions, Attendance, Settings, and AI Assist. Failed sign-ins and tenant-mismatch events go through `write_audit_event`.
-  - `GET /api/demo/v1/audit-logs/` (paginated, filterable by `actor`, `module`, `entity_type`, `date_from`, `date_to`, strictly role-scoped: Principal sees all, Registrar academic, Business Manager finance).
+  - `GET /api/demo/v1/audit-logs/` (paginated, filterable by `actor`, `module`, `entity_type`, `date_from`, `date_to`, strictly role-scoped: Principal sees all, Registrar academic, Business Manager finance), plus a read-only Promotion Decision history view/export (`PromotionDecision` records and override reasons).
   - Wire `AuditDrawer` (`36rem` sheet), live dashboard audit headline ticker, and mobile topbar access for both the `LRD + USD` currency toggle and the labeled/icon Audit Log drawer trigger on viewports `< 768px`.
 - **Reviewer Checks:**
   - Voiding a receipt, unlocking a grade period, and changing a score each appear immediately in the Audit Drawer with before/after diff values.
@@ -479,7 +491,7 @@
 - **PRD Acceptance:** AC-63, AC-64
 - **SCOPE:** Milestone M6
 - **Deliverables:**
-  - Backend: Add shared `UpdatedSinceFilterMixin` across all `demo` list endpoints (returning active + soft-archived tombstones since timestamp) and `ETag`/gzip support.
+  - Backend: Add shared `UpdatedSinceFilterMixin` across all `demo` list endpoints (returning active + soft-archived tombstones since timestamp, including cleared-score tombstones on `GradeEntry`), `GET /api/demo/v1/reports/jobs/` to list recent bulk export jobs across refreshes, and `ETag`/gzip support.
   - Frontend: Configure `vite-plugin-pwa` with Web App Manifest (`Gojo Institute`, standalone mode, icons, theme color matching `--brand-primary`), precached app shell, and `useNetworkStatus` hook + topbar Online/Offline/Syncing indicator pill.
 - **Reviewer Checks:**
   - Lighthouse / Chrome DevTools verifies valid PWA manifest and active Service Worker.
@@ -492,7 +504,7 @@
 - **SCOPE:** Milestone M6
 - **Deliverables:**
   - `src/offline/db.ts`: IndexedDB schema (via `idb` or Dexie) partitioned by `userId + appScope` storing cached collections, `sync_cursors` (`updated_since` per resource), and `sync_outbox` (`id`, `idempotencyKey`, `method`, `url`, `payload`, `baseUpdatedAt`, `status`, `retryCount`, `conflictServerRecord`).
-  - `src/offline/syncEngine.ts`: Stale-while-revalidate read layer + optimistic offline writes for Attendance, Grades, Students, Admissions, Library loans, Conduct notes, Announcements, and Settings; FIFO outbox drainer with exponential backoff upon `online` event.
+  - `src/offline/syncEngine.ts`: Stale-while-revalidate read layer + optimistic offline writes for Attendance, Grades (sending `If-Unmatched-Since` from per-entry `updated_at` returned by `grades/sheet/`), Students, Admissions, Library loans, Conduct notes, Announcements, and Settings; FIFO outbox drainer with exponential backoff upon `online` event.
   - Explicit offline guardrails blocking destructive `VOID receipt` and live external payment calls while offline with informative toast/banner.
   - `SyncStatusDrawer` & `ConflictResolutionModal` displaying pending queued mutations, sync errors, and side-by-side `Keep Server` vs. `Keep Mine` conflict resolution.
   - Guaranteed `indexedDB.deleteDatabase(...)` / store purge on user logout or `401` session expiration.
