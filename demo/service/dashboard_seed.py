@@ -358,7 +358,9 @@ def _seed_waec(year, pass_threshold):
         .select_related("current_classroom__grade_level")
         .order_by("student_code")
     )
-    existing = set(WaecCandidate.objects.values_list("student_id", flat=True))
+    existing = set(
+        WaecCandidate.objects.filter(academic_year=year).values_list("student_id", flat=True)
+    )
     rows = []
     for index, student in enumerate(students):
         if student.pk in existing:

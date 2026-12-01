@@ -338,8 +338,10 @@ def update_settings(actor_memberships, payload, config):
     config.save()
     if grading_changed:
         from demo.service.grading_service import on_grading_settings_changed
+        from demo.service.waec_service import recompute_all_readiness
 
         on_grading_settings_changed(memberships=actor_memberships)
+        recompute_all_readiness(pass_threshold=config.pass_threshold)
     return config
 
 

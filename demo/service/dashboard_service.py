@@ -179,8 +179,16 @@ def _period_series(memberships, codes):
     return series
 
 
-def _waec_series(memberships):
+def _waec_queryset(memberships, config=None):
+    config = _config() if config is None else config
     query = WaecCandidate.objects.filter(student__in=_visible_students(memberships))
+    if config is not None and config.academic_year_id:
+        query = query.filter(academic_year=config.academic_year)
+    return query
+
+
+def _waec_series(memberships):
+    query = _waec_queryset(memberships)
     total = query.count()
     ready = query.filter(readiness_status=WaecCandidate.Readiness.READY).count()
     fee_pending = query.filter(
@@ -329,7 +337,8 @@ def _tuition(memberships):
 
 def _alerts(memberships):
     uncovered, uncovered_count = timetable.uncovered_slots(memberships)
-    waec_qs = WaecCandidate.objects.filter(student__in=_visible_students(memberships))
+    config = _config()
+    waec_qs = _waec_queryset(memberships, config=config)
     unpaid = [
         {
             "student_id": str(row.student_id),
@@ -352,7 +361,6 @@ def _alerts(memberships):
         }
         for row in waec_qs.filter(documents_complete=False).select_related("student")[:8]
     ]
-    config = _config()
     holds = []
     if config and config.active_marking_period_id:
         from demo.models import ExamClearance
@@ -451,8 +459,7 @@ def build_dashboard(memberships, actor=None):
             AdmissionApplicant.Stage.DECLINED,
         }
     ).count()
-    waec_ready = WaecCandidate.objects.filter(
-        student__in=_visible_students(memberships),
+    waec_ready = _waec_queryset(memberships, config=config).filter(
         readiness_status=WaecCandidate.Readiness.READY,
     ).count()
     exclude_modules = None if finance else ("fees", "finance")
