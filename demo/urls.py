@@ -13,6 +13,12 @@ from demo.views.classes import (
     TimetableListView,
     UncoveredTimetableView,
 )
+from demo.views.admissions import (
+    AdmissionDetailView,
+    AdmissionEnrollView,
+    AdmissionListView,
+    AdmissionStageView,
+)
 from demo.views.attendance import (
     AttendanceAlertsDispatchView,
     AttendanceBulkView,
@@ -225,6 +231,22 @@ urlpatterns = [
         name="demo-grade-sheet-pdf",
     ),
     path("students/", StudentListView.as_view(), name="demo-students"),
+    path("admissions/", AdmissionListView.as_view(), name="demo-admissions"),
+    path(
+        "admissions/<uuid:applicant_id>/",
+        AdmissionDetailView.as_view(),
+        name="demo-admission-detail",
+    ),
+    path(
+        "admissions/<uuid:applicant_id>/stage/",
+        AdmissionStageView.as_view(),
+        name="demo-admission-stage",
+    ),
+    path(
+        "admissions/<uuid:applicant_id>/enroll/",
+        AdmissionEnrollView.as_view(),
+        name="demo-admission-enroll",
+    ),
     path("students/<uuid:student_id>/", StudentDetailView.as_view(), name="demo-student-detail"),
     path(
         "students/<uuid:student_id>/withdraw/",
