@@ -13,7 +13,8 @@ from core.helpers.permissions import (
     VP_INSTRUCTION,
     VP_STUDENT_AFFAIRS,
 )
-from demo.models import LibraryBook, PaymentReceipt
+from demo.models import AdmissionApplicant, LibraryBook, PaymentReceipt
+from demo.service import admissions_service as admissions
 from demo.service import guardian_service as guardians
 from demo.service import staff_service as staff
 from demo.service import student_service as students
@@ -45,6 +46,7 @@ def search(memberships, q, *, limit=8):
 
     hits = []
     hits.extend(_students(memberships, text, limit))
+    hits.extend(_applicants(memberships, text, limit))
     hits.extend(_guardians(memberships, text, limit))
     hits.extend(_classes(memberships, text, limit))
     hits.extend(_staff(memberships, text, limit))
@@ -76,6 +78,30 @@ def _students(memberships, text, limit):
             }
         )
     return out
+
+
+def _applicants(memberships, text, limit):
+    if not _roles(memberships).intersection(admissions.READ_ROLES):
+        return []
+    rows = (
+        admissions._applicants_for_actor(memberships)
+        .filter(
+            Q(full_name__icontains=text)
+            | Q(guardian_name__icontains=text)
+            | Q(guardian_phone__icontains=text)
+            | Q(target_grade__name__icontains=text)
+        )[:limit]
+    )
+    return [
+        {
+            "type": "applicant",
+            "id": str(row.pk),
+            "title": row.full_name,
+            "meta": f"{row.target_grade.name} · {admissions.STAGE_LABEL.get(row.stage, row.stage)}",
+            "href": f"/admissions/{row.pk}",
+        }
+        for row in rows
+    ]
 
 
 def _guardians(memberships, text, limit):

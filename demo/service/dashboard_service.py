@@ -456,6 +456,7 @@ def build_dashboard(memberships, actor=None):
     open_admissions = AdmissionApplicant.objects.exclude(
         stage__in={
             AdmissionApplicant.Stage.ENROLLED,
+            AdmissionApplicant.Stage.WAITLISTED,
             AdmissionApplicant.Stage.DECLINED,
         }
     ).count()
