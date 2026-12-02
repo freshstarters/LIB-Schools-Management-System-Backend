@@ -12,6 +12,7 @@ class AdmissionApplicant(models.Model):
         PLACEMENT_TEST = "placement_test", "Placement Test"
         ACCEPTED = "accepted", "Accepted"
         ENROLLED = "enrolled", "Enrolled"
+        WAITLISTED = "waitlisted", "Waitlisted"
         DECLINED = "declined", "Declined"
 
     class Gender(models.TextChoices):
