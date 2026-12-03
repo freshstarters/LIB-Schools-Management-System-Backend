@@ -4,6 +4,7 @@ from datetime import datetime, time, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
+from django.core.files.base import ContentFile
 from django.db import transaction
 from django.utils import timezone
 
@@ -16,16 +17,21 @@ from demo.models import (
     AttendanceSession,
     Campus,
     Classroom,
+    Department,
     Division,
     ExamClearance,
     FeeSchedule,
     GradeLevel,
     LibraryBook,
+    LibraryLoan,
+    LibraryMaterial,
     MarkingPeriod,
     PaymentReceipt,
     SchoolConfig,
+    StaffProfile,
     Student,
     StudentInvoice,
+    Subject,
     TeacherAbsence,
     TimetableSlot,
     WaecCandidate,
@@ -78,6 +84,7 @@ def seed_dashboard_domain():
         waec = _seed_waec(year, config.pass_threshold)
         applicants = _seed_applicants()
         books = _seed_books()
+        library_ops = _seed_library_loans_and_materials(today)
         audit = _seed_audit()
     return {
         "catchment": catchment,
@@ -88,6 +95,7 @@ def seed_dashboard_domain():
         "waec": waec,
         "applicants": applicants,
         "books": books,
+        "library_ops": library_ops,
         "audit": audit,
         "seed_school_day": str(_seed_school_day(today)),
     }
@@ -552,6 +560,216 @@ def _seed_books():
             if made:
                 created += 1
     return created
+
+
+def _sample_pdf_bytes(title, subtitle):
+    safe_title = title.replace("(", "[").replace(")", "]")
+    safe_sub = subtitle.replace("(", "[").replace(")", "]")
+    stream = (
+        f"BT /F1 18 Tf 72 720 Td ({safe_title}) Tj "
+        f"0 -28 Td /F1 12 Tf ({safe_sub}) Tj ET"
+    ).encode("latin-1", errors="replace")
+    objs = [
+        b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+        b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+        (
+            b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+            b"/Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n"
+        ),
+        (
+            f"4 0 obj\n<< /Length {len(stream)} >>\nstream\n".encode("ascii")
+            + stream
+            + b"\nendstream\nendobj\n"
+        ),
+        b"5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+    ]
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for obj in objs:
+        offsets.append(len(out))
+        out.extend(obj)
+    xref_pos = len(out)
+    out.extend(f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode("ascii"))
+    for off in offsets:
+        out.extend(f"{off:010d} 00000 n \n".encode("ascii"))
+    out.extend(
+        f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode(
+            "ascii"
+        )
+    )
+    return bytes(out)
+
+
+def _seed_library_loans_and_materials(today):
+    librarian = User.objects.filter(
+        email="martha.williams@gojo.test",
+        app_scope=User.AppScope.DEMO,
+    ).first()
+    if librarian is not None:
+        profile = StaffProfile.objects.filter(user=librarian).first()
+        if profile is not None and profile.job_title != "Librarian":
+            profile.job_title = "Librarian"
+            profile.save(update_fields=["job_title", "updated_at"])
+
+    issuer = (
+        librarian
+        or User.objects.filter(
+            memberships__role=RoleMembership.Role.PRINCIPAL,
+            app_scope=User.AppScope.DEMO,
+        ).first()
+    )
+    if issuer is None:
+        return {"loans": 0, "materials": 0}
+
+    loans_created = 0
+    satta = Student.objects.select_related("campus").filter(student_code__endswith="-0000").first()
+    paynesville = Campus.objects.filter(code="paynesville").first()
+    sinkor = Campus.objects.filter(code="sinkor").first()
+
+    if satta is not None and paynesville is not None:
+        sci_book = LibraryBook.objects.filter(campus=satta.campus, code="SCI-01").first()
+        eng_book = LibraryBook.objects.filter(campus=satta.campus, code="ENG-01").first()
+        if sci_book is not None and not LibraryLoan.objects.filter(
+            book=sci_book,
+            borrower_student=satta,
+            status__in=(LibraryLoan.Status.ISSUED, LibraryLoan.Status.OVERDUE),
+        ).exists():
+            LibraryLoan.objects.create(
+                book=sci_book,
+                borrower_student=satta,
+                issued_by=issuer,
+                issued_at=timezone.now() - timedelta(days=4),
+                due_date=today + timedelta(days=10),
+                status=LibraryLoan.Status.ISSUED,
+                notes="Seeded semester science textbook loan",
+            )
+            if sci_book.available_copies > 0:
+                sci_book.available_copies -= 1
+                sci_book.save(update_fields=["available_copies", "updated_at"])
+            loans_created += 1
+
+        if eng_book is not None and not LibraryLoan.objects.filter(
+            book=eng_book,
+            borrower_student=satta,
+            status__in=(LibraryLoan.Status.ISSUED, LibraryLoan.Status.OVERDUE),
+        ).exists():
+            LibraryLoan.objects.create(
+                book=eng_book,
+                borrower_student=satta,
+                issued_by=issuer,
+                issued_at=timezone.now() - timedelta(days=21),
+                due_date=today - timedelta(days=5),
+                status=LibraryLoan.Status.OVERDUE,
+                notes="Seeded overdue textbook return reminder",
+            )
+            if eng_book.available_copies > 0:
+                eng_book.available_copies -= 1
+                eng_book.save(update_fields=["available_copies", "updated_at"])
+            loans_created += 1
+
+    if sinkor is not None:
+        sinkor_student = (
+            Student.objects.filter(campus=sinkor, status__in=ROSTER_STATUSES)
+            .order_by("student_code")
+            .first()
+        )
+        math_book = LibraryBook.objects.filter(campus=sinkor, code="MATH-01").first()
+        if (
+            sinkor_student is not None
+            and math_book is not None
+            and not LibraryLoan.objects.filter(
+                book=math_book,
+                borrower_student=sinkor_student,
+            ).exists()
+        ):
+            LibraryLoan.objects.create(
+                book=math_book,
+                borrower_student=sinkor_student,
+                issued_by=issuer,
+                issued_at=timezone.now() - timedelta(days=2),
+                due_date=today + timedelta(days=12),
+                status=LibraryLoan.Status.ISSUED,
+            )
+            if math_book.available_copies > 0:
+                math_book.available_copies -= 1
+                math_book.save(update_fields=["available_copies", "updated_at"])
+            loans_created += 1
+
+    materials_created = 0
+    grade_10 = GradeLevel.objects.filter(name="Grade 10").first()
+    grade_6 = GradeLevel.objects.filter(name="Grade 6").first()
+    sci_dept = Department.objects.filter(name="General Science").first()
+    math_subject = Subject.objects.filter(code="mathematics").first()
+    eng_subject = Subject.objects.filter(code="english-language").first()
+    phys_subject = Subject.objects.filter(code="physics").first()
+
+    material_specs = []
+    if phys_subject and grade_10 and sci_dept:
+        material_specs.append(
+            (
+                "Grade 10 General Science Physics Lab Guide",
+                phys_subject,
+                grade_10,
+                sci_dept,
+                "grade10-physics-lab-guide.pdf",
+            )
+        )
+    if eng_subject and grade_10:
+        material_specs.append(
+            (
+                "Grade 10 Core English Essay Guide",
+                eng_subject,
+                grade_10,
+                None,
+                "grade10-core-english-guide.pdf",
+            )
+        )
+    if math_subject and grade_6:
+        material_specs.append(
+            (
+                "Grade 6 Mathematics Revision Pack",
+                math_subject,
+                grade_6,
+                None,
+                "grade6-mathematics-revision.pdf",
+            )
+        )
+    if (
+        satta is not None
+        and satta.current_classroom is not None
+        and phys_subject is not None
+        and satta.current_classroom.grade_level_id != (grade_10.pk if grade_10 else None)
+    ):
+        satta_grade = satta.current_classroom.grade_level
+        satta_dept = satta.current_classroom.department
+        material_specs.append(
+            (
+                f"{satta_grade.name} Physics Practical Notes",
+                phys_subject,
+                satta_grade,
+                satta_dept,
+                f"{satta_grade.name.lower().replace(' ', '')}-physics-notes.pdf",
+            )
+        )
+
+    for title, subject, grade, dept, filename in material_specs:
+        if LibraryMaterial.objects.filter(title=title).exists():
+            continue
+        dept_label = dept.name if dept else "All Departments"
+        pdf_bytes = _sample_pdf_bytes(title, f"{subject.name} | {grade.name} | {dept_label}")
+        LibraryMaterial.objects.create(
+            title=title,
+            subject=subject,
+            grade_level=grade,
+            department=dept,
+            pdf_file=ContentFile(pdf_bytes, name=filename),
+            original_filename=filename,
+            file_size=len(pdf_bytes),
+            uploaded_by=issuer,
+        )
+        materials_created += 1
+
+    return {"loans": loans_created, "materials": materials_created}
 
 
 def _seed_audit():

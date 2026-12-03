@@ -43,6 +43,7 @@ ACCOUNTS = (
         None,
     ),
     ("grace.johnson@gojo.test", "Grace Johnson", RoleMembership.Role.TEACHER, "gardnersville"),
+    ("martha.williams@gojo.test", "Martha Williams", RoleMembership.Role.SUPPORT_STAFF, None),
 )
 BATCH = 500
 
@@ -76,6 +77,7 @@ class Command(BaseCommand):
         created = _create_population(password, campuses)
         self.stdout.write(f"population {created}")
         call_command("backfill_demo_students", stdout=self.stdout)
+        call_command("backfill_demo_staff", stdout=self.stdout)
         ids = seed_id_accounts(password)
         self.stdout.write(f"id_accounts {ids}")
         dashboard = seed_dashboard_domain()

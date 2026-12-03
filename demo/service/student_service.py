@@ -21,6 +21,7 @@ from demo.models import (
     ConductNote,
     ExamClearance,
     GuardianProfile,
+    LibraryLoan,
     SchoolConfig,
     Student,
     StudentGuardianLink,
@@ -127,6 +128,13 @@ def students_for_actor(memberships):
             queryset=TermSummary.objects.select_related("classroom").order_by("-updated_at"),
             to_attr="prefetched_term_summaries",
         ),
+        Prefetch(
+            "library_loans",
+            queryset=LibraryLoan.objects.filter(
+                status__in=(LibraryLoan.Status.ISSUED, LibraryLoan.Status.OVERDUE)
+            ).only("id", "borrower_student_id", "status"),
+            to_attr="prefetched_active_loans",
+        ),
     )
     office = frozenset(
         {
@@ -158,6 +166,9 @@ def students_for_actor(memberships):
 
 
 def filtered_students(memberships, params):
+    from demo.service.library_service import sync_overdue_loans
+
+    sync_overdue_loans()
     query = students_for_actor(memberships)
     status_raw = (params.get("status") or "").strip().lower()
     if status_raw in ("", "all"):
@@ -261,6 +272,9 @@ def list_summary(queryset):
 
 
 def get_student(memberships, student_id):
+    from demo.service.library_service import sync_overdue_loans
+
+    sync_overdue_loans()
     return students_for_actor(memberships).filter(pk=student_id).first()
 
 
@@ -714,7 +728,25 @@ def student_payload(student):
         "academic_yearly_avg_pct": _academic_yearly_avg(student),
         "exam_clearance": _exam_clearance(student),
         "lrd_balance_lrd": _lrd_balance(student),
+        **_library_loan_counts(student),
         "updated_at": student.updated_at.isoformat(),
+    }
+
+
+def _library_loan_counts(student):
+    rows = getattr(student, "prefetched_active_loans", None)
+    if rows is None:
+        rows = list(
+            LibraryLoan.objects.filter(
+                borrower_student_id=student.pk,
+                status__in=(LibraryLoan.Status.ISSUED, LibraryLoan.Status.OVERDUE),
+            ).only("id", "status")
+        )
+    active = len(rows)
+    overdue = sum(1 for row in rows if row.status == LibraryLoan.Status.OVERDUE)
+    return {
+        "active_loans_count": active,
+        "overdue_loans_count": overdue,
     }
 
 
