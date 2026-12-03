@@ -46,6 +46,15 @@ from demo.views.grades import (
     GradeSemesterUnlockView,
     GradeSheetView,
 )
+from demo.views.library import (
+    LibraryBookDetailView,
+    LibraryBookListView,
+    LibraryLoanListView,
+    LibraryLoanReturnView,
+    LibraryMaterialDetailView,
+    LibraryMaterialFileView,
+    LibraryMaterialListView,
+)
 from demo.views.promotions import (
     AcademicYearCloneStructureView,
     PromotionExecuteView,
@@ -195,6 +204,29 @@ urlpatterns = [
         name="demo-grades-period-unlock",
     ),
     path("waec/candidates/", WaecCandidateListView.as_view(), name="demo-waec-candidates"),
+    path("library/books/", LibraryBookListView.as_view(), name="demo-library-books"),
+    path(
+        "library/books/<uuid:book_id>/",
+        LibraryBookDetailView.as_view(),
+        name="demo-library-book-detail",
+    ),
+    path("library/loans/", LibraryLoanListView.as_view(), name="demo-library-loans"),
+    path(
+        "library/loans/<uuid:loan_id>/return/",
+        LibraryLoanReturnView.as_view(),
+        name="demo-library-loan-return",
+    ),
+    path("library/materials/", LibraryMaterialListView.as_view(), name="demo-library-materials"),
+    path(
+        "library/materials/<uuid:material_id>/",
+        LibraryMaterialDetailView.as_view(),
+        name="demo-library-material-detail",
+    ),
+    path(
+        "library/materials/<uuid:material_id>/file/",
+        LibraryMaterialFileView.as_view(),
+        name="demo-library-material-file",
+    ),
     path("waec/candidates/sync/", WaecCandidateSyncView.as_view(), name="demo-waec-candidates-sync"),
     path(
         "waec/candidates/<uuid:candidate_id>/",

@@ -11,6 +11,7 @@ from core.helpers.permissions import (
     PRINCIPAL,
     REGISTRAR,
     STUDENT,
+    SUPPORT,
     TEACHER,
     VP_ADMINISTRATION,
     VP_INSTRUCTION,
@@ -54,6 +55,7 @@ class _AcademicsView(APIView):
 
 
 class SubjectListView(_AcademicsView):
+    read_roles = READ_ROLES | frozenset({SUPPORT})
     write_roles = frozenset()
 
     def get(self, request):
