@@ -8,7 +8,7 @@ from demo.models.academics import (
 )
 from demo.models.admissions import AdmissionApplicant
 from demo.models.attendance import AbsenceAlert, AttendanceRecord, AttendanceSession
-from demo.models.finance import ExamClearance, PaymentReceipt, StudentInvoice
+from demo.models.finance import ExamClearance, FeeSchedule, PaymentReceipt, StudentInvoice
 from demo.models.grades import (
     GradeEntry,
     PromotionDecision,
@@ -51,6 +51,7 @@ __all__ = [
     "Department",
     "Division",
     "ExamClearance",
+    "FeeSchedule",
     "GradeEntry",
     "GradeLevel",
     "GuardianProfile",

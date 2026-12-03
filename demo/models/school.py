@@ -121,6 +121,21 @@ class SchoolConfig(models.Model):
         default=AbsenceAlertTrigger.AUTO,
     )
     hold_blocks_portal_report_card = models.BooleanField(default=False)
+    sem1_clearance_threshold_pct = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        default=50,
+    )
+    sem2_clearance_threshold_pct = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        default=100,
+    )
+    conditional_clearance_threshold_pct = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        default=25,
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
