@@ -27,6 +27,17 @@ from demo.views.attendance import (
 )
 from demo.views.dashboard import DashboardView, SearchView
 from demo.views.departments import DepartmentDetailView, DepartmentListView
+from demo.views.finance import (
+    ClearanceOverrideView,
+    FeeScheduleDetailView,
+    FeeScheduleListView,
+    InvoiceBatchGenerateView,
+    InvoiceDetailView,
+    InvoiceListView,
+    PaymentListView,
+    PaymentVoidView,
+    ReceiptPdfView,
+)
 from demo.views.grades import (
     GradeMatrixView,
     GradePeriodLockView,
@@ -189,6 +200,39 @@ urlpatterns = [
         "waec/candidates/<uuid:candidate_id>/",
         WaecCandidateDetailView.as_view(),
         name="demo-waec-candidate-detail",
+    ),
+    path("fees/schedules/", FeeScheduleListView.as_view(), name="demo-fees-schedules"),
+    path(
+        "fees/schedules/<uuid:schedule_id>/",
+        FeeScheduleDetailView.as_view(),
+        name="demo-fees-schedule-detail",
+    ),
+    path("fees/invoices/", InvoiceListView.as_view(), name="demo-fees-invoices"),
+    path(
+        "fees/invoices/generate-batch/",
+        InvoiceBatchGenerateView.as_view(),
+        name="demo-fees-invoices-generate-batch",
+    ),
+    path(
+        "fees/invoices/<uuid:invoice_id>/",
+        InvoiceDetailView.as_view(),
+        name="demo-fees-invoice-detail",
+    ),
+    path("fees/payments/", PaymentListView.as_view(), name="demo-fees-payments"),
+    path(
+        "fees/payments/<uuid:receipt_id>/void/",
+        PaymentVoidView.as_view(),
+        name="demo-fees-payment-void",
+    ),
+    path(
+        "fees/receipts/<uuid:receipt_id>.pdf",
+        ReceiptPdfView.as_view(),
+        name="demo-fees-receipt-pdf",
+    ),
+    path(
+        "fees/clearance/override/",
+        ClearanceOverrideView.as_view(),
+        name="demo-fees-clearance-override",
     ),
     path(
         "grades/semesters/<int:semester>/lock/",
