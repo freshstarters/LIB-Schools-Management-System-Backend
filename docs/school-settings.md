@@ -8,7 +8,7 @@ Gojo Institute keeps one school profile, a campus list, an academic calendar, an
 |---|---|---|---|---|---|
 | Read settings, campuses, academic years, grade levels, departments, and integration health | Yes | Yes | Yes | Yes | No |
 | Change the school name, MoE registration code, campuses, academic years, and the active marking period | Yes | No | No | No | No |
-| Change the LRD per USD rate, pass threshold, honor-roll threshold, and grading weights | Yes | No | Yes | No | No |
+| Change the LRD per USD rate, pass threshold, honor-roll threshold, grading weights, and exam clearance rules (`hold_blocks_portal_report_card`, `sem1_clearance_threshold_pct`, `sem2_clearance_threshold_pct`, `conditional_clearance_threshold_pct`) | Yes | No | Yes | No | No |
 | Create / rename / delete senior-high departments | Yes | Rename only | No | No | No |
 
 Administration is the Vice Principal for Administration. A Business Manager request that includes any Principal-only field is rejected and saves nothing. Creating or deleting a campus or an academic year is Principal-only. Administration may rename an existing department and cannot create or delete one.
