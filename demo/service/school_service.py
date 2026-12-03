@@ -50,6 +50,9 @@ BUSINESS_MANAGER_FIELDS = frozenset(
         "marking_period_weight",
         "semester_exam_weight",
         "hold_blocks_portal_report_card",
+        "sem1_clearance_threshold_pct",
+        "sem2_clearance_threshold_pct",
+        "conditional_clearance_threshold_pct",
     }
 )
 
@@ -199,6 +202,9 @@ def config_payload(config):
         "active_marking_period_id": None if period is None else str(period.pk),
         "absence_alert_trigger": config.absence_alert_trigger,
         "hold_blocks_portal_report_card": config.hold_blocks_portal_report_card,
+        "sem1_clearance_threshold_pct": _money(config.sem1_clearance_threshold_pct),
+        "sem2_clearance_threshold_pct": _money(config.sem2_clearance_threshold_pct),
+        "conditional_clearance_threshold_pct": _money(config.conditional_clearance_threshold_pct),
         "updated_at": config.updated_at,
     }
 
@@ -335,6 +341,15 @@ def update_settings(actor_memberships, payload, config):
         if not isinstance(value, bool):
             _invalid("hold_blocks_portal_report_card", "Use true or false.")
         config.hold_blocks_portal_report_card = value
+    clearance_changed = False
+    for field in (
+        "sem1_clearance_threshold_pct",
+        "sem2_clearance_threshold_pct",
+        "conditional_clearance_threshold_pct",
+    ):
+        if field in payload:
+            setattr(config, field, _percent(payload[field], field))
+            clearance_changed = True
     config.save()
     if grading_changed:
         from demo.service.grading_service import on_grading_settings_changed
@@ -342,6 +357,10 @@ def update_settings(actor_memberships, payload, config):
 
         on_grading_settings_changed(memberships=actor_memberships)
         recompute_all_readiness(pass_threshold=config.pass_threshold)
+    if clearance_changed:
+        from demo.service.finance_service import recalculate_all_exam_clearances
+
+        recalculate_all_exam_clearances(config=config)
     return config
 
 

@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from django.db.models import Prefetch, Sum
 from django.db.models.functions import Coalesce
+from django.utils import timezone
 
 from demo.models import ExamClearance, StudentInvoice
 
@@ -11,7 +12,9 @@ ACTIVE_INVOICE = frozenset(
     {
         StudentInvoice.Status.OPEN,
         StudentInvoice.Status.PARTIAL,
+        StudentInvoice.Status.OVERDUE,
         StudentInvoice.Status.PAID,
+        StudentInvoice.Status.WAIVED,
     }
 )
 
@@ -47,18 +50,33 @@ def balance_lrd(student):
     return float(total)
 
 
+def effective_clearance_status(row, *, now=None):
+    if row is None:
+        return None
+    if row.is_manual_override and row.expires_at is not None:
+        check_now = now or timezone.now()
+        if row.expires_at <= check_now:
+            from demo.service.finance_service import compute_auto_clearance_status
+
+            return compute_auto_clearance_status(
+                row.student,
+                marking_period=row.marking_period,
+            )
+    return row.status
+
+
 def clearance_label(student, marking_period_id=None):
     rows = getattr(student, "clearance_rows", None)
     if rows is not None:
         for row in rows:
             if marking_period_id is None or row.marking_period_id == marking_period_id:
-                return row.status
+                return effective_clearance_status(row)
         return None
-    query = ExamClearance.objects.filter(student=student)
+    query = ExamClearance.objects.filter(student=student).select_related("marking_period", "student")
     if marking_period_id:
         query = query.filter(marking_period_id=marking_period_id)
     row = query.order_by("-updated_at").first()
-    return None if row is None else row.status
+    return effective_clearance_status(row)
 
 
 def family_balance_lrd(guardian):

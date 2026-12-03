@@ -214,15 +214,18 @@ def _assert_clearance_for_portal(student, config, memberships, marking_period=No
             .order_by("-updated_at")
             .first()
         )
-    if clearance is not None and clearance.status == ExamClearance.Status.HOLD:
-        raise EnvelopeError(
-            403,
-            "clearance_hold",
-            (
-                "Report card downloads are temporarily withheld because exam clearance "
-                "is on Hold. Please contact the Business Manager."
-            ),
-        )
+    if clearance is not None:
+        from demo.service.finance_read import effective_clearance_status
+
+        if effective_clearance_status(clearance) == ExamClearance.Status.HOLD:
+            raise EnvelopeError(
+                403,
+                "clearance_hold",
+                (
+                    "Report card downloads are temporarily withheld because exam clearance "
+                    "is on Hold. Please contact the Business Manager."
+                ),
+            )
 
 
 def _resolve_scope(query_params, academic_year_id):

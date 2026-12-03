@@ -195,8 +195,41 @@ def _parse_bool(value, *, default=False):
     return default
 
 
-def default_enrollment_fees(grade_level):
-    """Return (tuition_lrd, registration_id_lrd) defaults for a GradeLevel."""
+def default_enrollment_fees(
+    grade_level,
+    *,
+    academic_year=None,
+    campus=None,
+    session="morning",
+):
+    """Return itemized defaults from active FeeSchedule or division fallback."""
+    if (
+        academic_year is not None
+        and campus is not None
+        and grade_level is not None
+        and grade_level.division_id is not None
+    ):
+        from demo.service.finance_service import resolve_fee_schedule, schedule_itemized_dict
+
+        schedule = resolve_fee_schedule(
+            academic_year,
+            campus,
+            grade_level.division,
+            session,
+        )
+        if schedule is not None:
+            itemized, total_lrd = schedule_itemized_dict(schedule)
+            return {
+                "tuition_lrd": float(schedule.tuition_lrd),
+                "registration_id_lrd": float(schedule.registration_id_lrd),
+                "total_lrd": float(total_lrd),
+                "_tuition": schedule.tuition_lrd,
+                "_registration": schedule.registration_id_lrd,
+                "_total": total_lrd,
+                "_itemized": itemized,
+                "_schedule": schedule,
+            }
+
     division_code = ""
     if grade_level is not None and grade_level.division_id is not None:
         division_code = grade_level.division.code
@@ -207,6 +240,9 @@ def default_enrollment_fees(grade_level):
         "total_lrd": float(tuition + registration),
         "_tuition": tuition,
         "_registration": registration,
+        "_total": (tuition + registration).quantize(Decimal("0.01")),
+        "_itemized": None,
+        "_schedule": None,
     }
 
 
@@ -382,7 +418,11 @@ def get_applicant(applicant_id, memberships):
 
     payload = _serialize_applicant(row)
     _, academic_year = _active_academic_year()
-    fees = default_enrollment_fees(row.target_grade)
+    fees = default_enrollment_fees(
+        row.target_grade,
+        academic_year=academic_year,
+        campus=row.target_campus,
+    )
     payload["classrooms"] = _classroom_options(row.target_campus, row.target_grade, academic_year)
     payload["matched_guardian"] = _matched_guardian_payload(row.guardian_phone)
     payload["default_fees"] = {
@@ -761,14 +801,29 @@ def convert_applicant_to_student(applicant_id, payload, memberships, actor):
         classroom = _resolve_classroom(applicant, academic_year, classroom_id)
         guardian = _resolve_guardian(applicant, payload)
 
-        fees = default_enrollment_fees(applicant.target_grade)
-        tuition_lrd = _parse_money(payload.get("tuition_lrd"), "tuition_lrd", fees["_tuition"])
-        registration_lrd = _parse_money(
-            payload.get("registration_id_lrd"),
-            "registration_id_lrd",
-            fees["_registration"],
+        fees = default_enrollment_fees(
+            applicant.target_grade,
+            academic_year=academic_year,
+            campus=applicant.target_campus,
+            session=classroom.session,
         )
-        total_lrd = (tuition_lrd + registration_lrd).quantize(Decimal("0.01"))
+        has_custom_tuition = "tuition_lrd" in payload and payload.get("tuition_lrd") not in (None, "")
+        has_custom_reg = "registration_id_lrd" in payload and payload.get("registration_id_lrd") not in (None, "")
+        if fees["_schedule"] is not None and not has_custom_tuition and not has_custom_reg:
+            itemized = dict(fees["_itemized"])
+            total_lrd = fees["_total"]
+        else:
+            tuition_lrd = _parse_money(payload.get("tuition_lrd"), "tuition_lrd", fees["_tuition"])
+            registration_lrd = _parse_money(
+                payload.get("registration_id_lrd"),
+                "registration_id_lrd",
+                fees["_registration"],
+            )
+            total_lrd = (tuition_lrd + registration_lrd).quantize(Decimal("0.01"))
+            itemized = {
+                "tuition_lrd": str(tuition_lrd),
+                "registration_id_lrd": str(registration_lrd),
+            }
         fx = config.lrd_per_usd if config is not None else Decimal("192.00")
 
         student_code = allocate_student_code()
@@ -793,10 +848,9 @@ def convert_applicant_to_student(applicant_id, payload, memberships, actor):
             invoice_number=_allocate_invoice_number(academic_year),
             student=student,
             academic_year=academic_year,
-            itemized={
-                "tuition_lrd": str(tuition_lrd),
-                "registration_id_lrd": str(registration_lrd),
-            },
+            fee_schedule=fees["_schedule"],
+            session=classroom.session,
+            itemized=itemized,
             total_lrd=total_lrd,
             discount_lrd=Decimal("0"),
             paid_lrd=Decimal("0"),

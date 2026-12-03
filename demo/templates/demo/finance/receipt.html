@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>{{ school_name }} — Receipt {{ receipt.receipt_number }}</title>
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 14mm;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "DejaVu Sans", Arial, sans-serif;
+      color: #0f172a;
+      font-size: 9.5pt;
+      line-height: 1.4;
+      margin: 0;
+    }
+    .num { font-variant-numeric: tabular-nums; }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      border-bottom: 2px solid #1e3a8a;
+      padding-bottom: 10px;
+      margin-bottom: 14px;
+    }
+    .school-title {
+      font-size: 15pt;
+      font-weight: 700;
+      margin: 0;
+    }
+    .sub { font-size: 8.5pt; color: #475569; margin-top: 2px; }
+    .badge {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 4px;
+      font-size: 8pt;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    .badge-confirmed { background: #dcfce7; color: #166534; }
+    .badge-voided { background: #fee2e2; color: #991b1b; }
+    .void-banner {
+      border: 1.5px solid #dc2626;
+      background: #fef2f2;
+      color: #991b1b;
+      padding: 10px 12px;
+      border-radius: 6px;
+      margin-bottom: 14px;
+      font-size: 9pt;
+    }
+    .grid {
+      display: flex;
+      gap: 14px;
+      margin-bottom: 14px;
+    }
+    .box {
+      flex: 1;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 10px 12px;
+      background: #f8fafc;
+    }
+    .box-title {
+      font-size: 8pt;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: #475569;
+      margin-bottom: 6px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 14px;
+    }
+    th, td {
+      padding: 7px 10px;
+      border-bottom: 1px solid #e2e8f0;
+      text-align: left;
+    }
+    th {
+      font-size: 8pt;
+      text-transform: uppercase;
+      color: #475569;
+      background: #f1f5f9;
+    }
+    .right { text-align: right; }
+    .totals {
+      width: 55%;
+      margin-left: auto;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 10px 12px;
+    }
+    .total-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 3px 0;
+    }
+    .total-row.strong {
+      font-weight: 700;
+      border-top: 1px solid #cbd5e1;
+      margin-top: 4px;
+      padding-top: 6px;
+    }
+    .footer {
+      margin-top: 24px;
+      padding-top: 10px;
+      border-top: 1px solid #e2e8f0;
+      display: flex;
+      justify-content: space-between;
+      font-size: 8pt;
+      color: #64748b;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h1 class="school-title">{{ school_name }}</h1>
+      <div class="sub">
+        Official Tuition &amp; Fees Payment Receipt
+        {% if moe_code %} · MoE Code: {{ moe_code }}{% endif %}
+      </div>
+      <div class="sub">Campus: {{ student.campus.name }} · Academic Year {{ invoice.academic_year.label }}</div>
+    </div>
+    <div style="text-align: right;">
+      <div style="font-size: 12pt; font-weight: 700;" class="num">{{ receipt.receipt_number }}</div>
+      <div style="margin-top: 4px;">
+        {% if receipt.status == "voided" %}
+          <span class="badge badge-voided">VOIDED</span>
+        {% else %}
+          <span class="badge badge-confirmed">CONFIRMED</span>
+        {% endif %}
+      </div>
+      <div class="sub num" style="margin-top: 4px;">Paid: {{ receipt.paid_at|date:"Y-m-d H:i" }}</div>
+    </div>
+  </div>
+
+  {% if receipt.status == "voided" %}
+  <div class="void-banner">
+    <strong>RECEIPT VOIDED</strong>
+    {% if voided_by %} by {{ voided_by }}{% endif %}
+    {% if receipt.voided_at %} on {{ receipt.voided_at|date:"Y-m-d H:i" }}{% endif %}.
+    Reason: {{ receipt.void_reason }}
+  </div>
+  {% endif %}
+
+  <div class="grid">
+    <div class="box">
+      <div class="box-title">Student Details</div>
+      <div><strong>{{ student.full_name }}</strong></div>
+      <div class="num">Student ID: {{ student.student_code }}</div>
+      <div>Class: {{ classroom_name }}</div>
+      <div>Invoice: <span class="num">{{ invoice.invoice_number }}</span></div>
+    </div>
+    <div class="box">
+      <div class="box-title">Payment &amp; FX Snapshot</div>
+      <div>Method: <strong>{{ method_label }}</strong></div>
+      {% if receipt.bank_name %}<div>Bank: {{ receipt.bank_name }}</div>{% endif %}
+      {% if receipt.reference_number %}<div>Reference / Slip: <span class="num">{{ receipt.reference_number }}</span></div>{% endif %}
+      <div class="num">Tendered: <strong>{{ receipt.tendered_currency }} {{ receipt.tendered_amount|floatformat:2 }}</strong></div>
+      <div class="num">FX Rate Snapshot: 1 USD = LRD {{ receipt.fx_rate_lrd_per_usd|floatformat:2 }}</div>
+    </div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Description</th>
+        <th>Currency</th>
+        <th class="right">Tendered</th>
+        <th class="right">Settled (LRD)</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Tuition &amp; School Fees Settlement ({{ invoice.invoice_number }})</td>
+        <td>{{ receipt.tendered_currency }}</td>
+        <td class="right num">{{ receipt.tendered_amount|floatformat:2 }}</td>
+        <td class="right num"><strong>LRD {{ receipt.settled_amount_lrd|floatformat:2 }}</strong></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="totals">
+    <div class="total-row"><span>Invoice Gross Total</span><span class="num">LRD {{ invoice.total_lrd|floatformat:2 }}</span></div>
+    {% if invoice.discount_lrd > 0 %}
+    <div class="total-row"><span>Discount / Scholarship</span><span class="num">- LRD {{ invoice.discount_lrd|floatformat:2 }}</span></div>
+    {% endif %}
+    <div class="total-row"><span>Net Invoice Total</span><span class="num">LRD {{ net_total_lrd|floatformat:2 }}</span></div>
+    <div class="total-row"><span>Total Paid to Date</span><span class="num">LRD {{ invoice.paid_lrd|floatformat:2 }}</span></div>
+    <div class="total-row strong"><span>Remaining Balance</span><span class="num">LRD {{ invoice.balance_lrd|floatformat:2 }}</span></div>
+    {% if invoice.credit_lrd > 0 %}
+    <div class="total-row"><span>Account Credit</span><span class="num">LRD {{ invoice.credit_lrd|floatformat:2 }}</span></div>
+    {% endif %}
+    <div class="total-row"><span>Exam Clearance</span><span><strong>{{ clearance.status_label }}</strong></span></div>
+  </div>
+
+  <div class="footer">
+    <div>Recorded by: {{ recorded_by }}</div>
+    <div class="num">Generated {{ generated_at|date:"Y-m-d H:i" }} · Africa/Monrovia</div>
+  </div>
+</body>
+</html>

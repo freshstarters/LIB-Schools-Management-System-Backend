@@ -16,7 +16,9 @@ from demo.models import (
     AttendanceSession,
     Campus,
     Classroom,
+    Division,
     ExamClearance,
+    FeeSchedule,
     GradeLevel,
     LibraryBook,
     MarkingPeriod,
@@ -30,10 +32,30 @@ from demo.models import (
 )
 from demo.service.attendance_service import ROSTER_STATUSES
 from demo.service.dashboard_service import CATCHMENT_ZONES
+from demo.service.finance_service import schedule_itemized_dict
 from demo.service.waec_service import apply_readiness
 
 TUITION_LRD = Decimal("192000.00")
 BATCH = 400
+
+DIVISION_SCHEDULE_AMOUNTS = {
+    "ece": {
+        "morning": (Decimal("75000.00"), Decimal("8000.00"), Decimal("12000.00"), Decimal("0.00"), Decimal("4000.00"), Decimal("3000.00"), Decimal("2500.00")),
+        "evening": (Decimal("60000.00"), Decimal("6500.00"), Decimal("10000.00"), Decimal("0.00"), Decimal("3000.00"), Decimal("2000.00"), Decimal("2000.00")),
+    },
+    "elementary": {
+        "morning": (Decimal("95000.00"), Decimal("10000.00"), Decimal("15000.00"), Decimal("0.00"), Decimal("5000.00"), Decimal("4500.00"), Decimal("3000.00")),
+        "evening": (Decimal("76000.00"), Decimal("8000.00"), Decimal("12000.00"), Decimal("0.00"), Decimal("4000.00"), Decimal("3500.00"), Decimal("2500.00")),
+    },
+    "junior-high": {
+        "morning": (Decimal("125000.00"), Decimal("12000.00"), Decimal("18000.00"), Decimal("10000.00"), Decimal("6000.00"), Decimal("6500.00"), Decimal("3500.00")),
+        "evening": (Decimal("100000.00"), Decimal("9500.00"), Decimal("14500.00"), Decimal("10000.00"), Decimal("4500.00"), Decimal("5000.00"), Decimal("3000.00")),
+    },
+    "senior-high": {
+        "morning": (Decimal("148000.00"), Decimal("15000.00"), Decimal("22000.00"), Decimal("18000.00"), Decimal("7500.00"), Decimal("9000.00"), Decimal("4000.00")),
+        "evening": (Decimal("118000.00"), Decimal("12000.00"), Decimal("18000.00"), Decimal("18000.00"), Decimal("6000.00"), Decimal("7000.00"), Decimal("3500.00")),
+    },
+}
 
 
 def seed_dashboard_domain():
@@ -51,6 +73,7 @@ def seed_dashboard_domain():
         catchment = _seed_catchment()
         attendance = _seed_today_attendance(today)
         uncovered = _seed_uncovered(today)
+        schedules = _seed_fee_schedules(year)
         invoices = _seed_invoices(year, period, fx, today)
         waec = _seed_waec(year, config.pass_threshold)
         applicants = _seed_applicants()
@@ -60,6 +83,7 @@ def seed_dashboard_domain():
         "catchment": catchment,
         "attendance": attendance,
         "uncovered": uncovered,
+        "schedules": schedules,
         "invoices": invoices,
         "waec": waec,
         "applicants": applicants,
@@ -247,12 +271,55 @@ def _seed_uncovered(today):
     return 1
 
 
+def _seed_fee_schedules(year):
+    created = 0
+    for campus in Campus.objects.order_by("name"):
+        for division in Division.objects.order_by("sort_order"):
+            sessions = DIVISION_SCHEDULE_AMOUNTS.get(
+                division.code,
+                DIVISION_SCHEDULE_AMOUNTS["elementary"],
+            )
+            for session, amounts in sessions.items():
+                tuition, reg, books, waec, pta, lab, medical = amounts
+                _, made = FeeSchedule.objects.get_or_create(
+                    academic_year=year,
+                    campus=campus,
+                    division=division,
+                    session=session,
+                    defaults={
+                        "tuition_lrd": tuition,
+                        "registration_id_lrd": reg,
+                        "uniform_books_lrd": books,
+                        "waec_exam_lrd": waec,
+                        "pta_activity_lrd": pta,
+                        "lab_ict_lrd": lab,
+                        "medical_lrd": medical,
+                        "other_fees": [],
+                        "is_active": True,
+                    },
+                )
+                if made:
+                    created += 1
+    return created
+
+
 def _seed_invoices(year, period, fx, today):
     students = list(
         Student.objects.filter(status__in=ROSTER_STATUSES)
+        .select_related("current_classroom__grade_level")
         .order_by("student_code")
-        .only("id", "student_code")
+        .only(
+            "id",
+            "student_code",
+            "campus_id",
+            "current_classroom__session",
+            "current_classroom__grade_level__division_id",
+        )
     )
+    schedules = {
+        (row.campus_id, row.division_id, row.session): row
+        for row in FeeSchedule.objects.filter(academic_year=year, is_active=True)
+    }
     existing = set(
         StudentInvoice.objects.filter(academic_year=year).values_list(
             "student_id", flat=True
@@ -263,30 +330,45 @@ def _seed_invoices(year, period, fx, today):
     clearances = []
     receipt_seq = PaymentReceipt.objects.count() + 1
     invoice_seq = StudentInvoice.objects.count() + 1
-    now = timezone.now()
     for index, student in enumerate(students):
         if student.pk in existing:
             continue
+        classroom = student.current_classroom
+        schedule = None
+        if classroom is not None and classroom.grade_level_id is not None:
+            schedule = schedules.get(
+                (student.campus_id, classroom.grade_level.division_id, classroom.session)
+            )
+        if schedule is not None:
+            itemized, total_lrd = schedule_itemized_dict(schedule)
+            session = schedule.session
+        else:
+            itemized = {"tuition_lrd": str(TUITION_LRD)}
+            total_lrd = TUITION_LRD
+            session = classroom.session if classroom is not None else "morning"
+
         bucket = index % 10
         if bucket < 6:
-            paid = TUITION_LRD
+            paid = total_lrd
             status = StudentInvoice.Status.PAID
             balance = Decimal("0")
         elif bucket < 8:
-            paid = (TUITION_LRD / 2).quantize(Decimal("0.01"))
+            paid = (total_lrd / 2).quantize(Decimal("0.01"))
             status = StudentInvoice.Status.PARTIAL
-            balance = TUITION_LRD - paid
+            balance = total_lrd - paid
         else:
             paid = Decimal("0")
             status = StudentInvoice.Status.OPEN
-            balance = TUITION_LRD
+            balance = total_lrd
         invoice = StudentInvoice(
             id=uuid4(),
             invoice_number=f"INV-{year.label.replace('/', '')}-{invoice_seq:05d}",
             student=student,
             academic_year=year,
-            itemized={"tuition_lrd": str(TUITION_LRD)},
-            total_lrd=TUITION_LRD,
+            fee_schedule=schedule,
+            session=session,
+            itemized=itemized,
+            total_lrd=total_lrd,
             discount_lrd=Decimal("0"),
             paid_lrd=paid,
             balance_lrd=balance,
