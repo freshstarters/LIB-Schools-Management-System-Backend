@@ -16,7 +16,7 @@ from demo.models.grades import (
     SubjectSummary,
     TermSummary,
 )
-from demo.models.library import LibraryBook
+from demo.models.library import LibraryBook, LibraryLoan, LibraryMaterial
 from demo.models.people import (
     AuthorizedPickup,
     ConductNote,
@@ -56,6 +56,8 @@ __all__ = [
     "GradeLevel",
     "GuardianProfile",
     "LibraryBook",
+    "LibraryLoan",
+    "LibraryMaterial",
     "MarkingPeriod",
     "PaymentReceipt",
     "PromotionDecision",
