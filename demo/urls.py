@@ -110,6 +110,12 @@ from demo.views.teachers import (
     TeacherReactivateView,
     TeacherResetPasswordView,
 )
+from demo.views.transport import (
+    BusRouteDetailView,
+    BusRouteListView,
+    StudentBusAssignmentDetailView,
+    StudentBusAssignmentListView,
+)
 from demo.views.waec import (
     WaecCandidateDetailView,
     WaecCandidateListView,
@@ -226,6 +232,22 @@ urlpatterns = [
         "library/materials/<uuid:material_id>/file/",
         LibraryMaterialFileView.as_view(),
         name="demo-library-material-file",
+    ),
+    path("transport/routes/", BusRouteListView.as_view(), name="demo-transport-routes"),
+    path(
+        "transport/routes/<uuid:route_id>/",
+        BusRouteDetailView.as_view(),
+        name="demo-transport-route-detail",
+    ),
+    path(
+        "transport/assignments/",
+        StudentBusAssignmentListView.as_view(),
+        name="demo-transport-assignments",
+    ),
+    path(
+        "transport/assignments/<uuid:assignment_id>/",
+        StudentBusAssignmentDetailView.as_view(),
+        name="demo-transport-assignment-detail",
     ),
     path("waec/candidates/sync/", WaecCandidateSyncView.as_view(), name="demo-waec-candidates-sync"),
     path(
