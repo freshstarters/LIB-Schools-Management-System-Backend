@@ -35,6 +35,7 @@ from demo.models.school import (
     MarkingPeriod,
     SchoolConfig,
 )
+from demo.models.transport import BusRoute, BusStop, StudentBusAssignment
 from demo.models.waec import WaecCandidate
 
 __all__ = [
@@ -44,6 +45,8 @@ __all__ = [
     "AttendanceRecord",
     "AttendanceSession",
     "AuthorizedPickup",
+    "BusRoute",
+    "BusStop",
     "Campus",
     "ClassSubjectAssignment",
     "Classroom",
@@ -65,6 +68,7 @@ __all__ = [
     "SchoolConfig",
     "StaffProfile",
     "Student",
+    "StudentBusAssignment",
     "StudentGuardianLink",
     "StudentInvoice",
     "StudentWelfare",
