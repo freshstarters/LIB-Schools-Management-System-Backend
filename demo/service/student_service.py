@@ -24,11 +24,17 @@ from demo.models import (
     LibraryLoan,
     SchoolConfig,
     Student,
+    StudentBusAssignment,
     StudentGuardianLink,
     StudentWelfare,
     TermSummary,
 )
 from demo.service.timetable_service import classrooms_for_actor, monrovia_today
+from demo.service.transport_service import (
+    current_academic_year,
+    release_student_current_bus_assignment,
+    student_bus_summary_payload,
+)
 
 STATUS_LABEL = {choice[0]: choice[1] for choice in Student.Status.choices}
 GENDER_LABEL = {choice[0]: choice[1] for choice in Student.Gender.choices}
@@ -105,6 +111,19 @@ def students_for_actor(memberships):
     roles = {row.role for row in memberships}
     from demo.service.finance_read import clearance_prefetch, invoice_prefetch
 
+    year = current_academic_year()
+    bus_queryset = (
+        StudentBusAssignment.objects.filter(academic_year=year)
+        .select_related(
+            "route__campus",
+            "stop",
+            "academic_year",
+            "over_capacity_approved_by",
+        )
+        if year is not None
+        else StudentBusAssignment.objects.none()
+    )
+
     query = Student.objects.select_related(
         "campus",
         "current_classroom__grade_level__division",
@@ -134,6 +153,11 @@ def students_for_actor(memberships):
                 status__in=(LibraryLoan.Status.ISSUED, LibraryLoan.Status.OVERDUE)
             ).only("id", "borrower_student_id", "status"),
             to_attr="prefetched_active_loans",
+        ),
+        Prefetch(
+            "bus_assignments",
+            queryset=bus_queryset,
+            to_attr="prefetched_bus_assignments",
         ),
     )
     office = frozenset(
@@ -329,6 +353,7 @@ def update_student(student, payload, *, photo=None, memberships=None, actor=None
         raise PermissionDenied()
 
     old_classroom = student.current_classroom
+    old_campus_id = student.campus_id
     classroom_changed = False
     withdrew = False
 
@@ -390,6 +415,20 @@ def update_student(student, payload, *, photo=None, memberships=None, actor=None
         )
     if "primary_guardian_id" in payload:
         assign_primary_guardian(student, payload.get("primary_guardian_id"))
+    if withdrew:
+        release_student_current_bus_assignment(
+            student,
+            reason="student withdrawn",
+            actor=actor,
+            memberships=memberships,
+        )
+    elif student.campus_id != old_campus_id:
+        release_student_current_bus_assignment(
+            student,
+            reason="campus transfer",
+            actor=actor,
+            memberships=memberships,
+        )
     if classroom_changed:
         from demo.service.grading_service import (
             on_student_classroom_change,
@@ -483,6 +522,12 @@ def withdraw_student(student, *, actor=None, memberships=None):
         old_classroom,
         actor=actor,
         memberships=memberships or [],
+    )
+    release_student_current_bus_assignment(
+        student,
+        reason="student withdrawn",
+        actor=actor,
+        memberships=memberships,
     )
     return student_payload(student)
 
@@ -729,6 +774,7 @@ def student_payload(student):
         "exam_clearance": _exam_clearance(student),
         "lrd_balance_lrd": _lrd_balance(student),
         **_library_loan_counts(student),
+        "bus_assignment": _student_bus_assignment(student),
         "updated_at": student.updated_at.isoformat(),
     }
 
@@ -748,6 +794,26 @@ def _library_loan_counts(student):
         "active_loans_count": active,
         "overdue_loans_count": overdue,
     }
+
+
+def _student_bus_assignment(student):
+    rows = getattr(student, "prefetched_bus_assignments", None)
+    if rows is not None:
+        return student_bus_summary_payload(rows[0] if rows else None)
+    year = current_academic_year()
+    if year is None:
+        return None
+    assignment = (
+        StudentBusAssignment.objects.select_related(
+            "route__campus",
+            "stop",
+            "academic_year",
+            "over_capacity_approved_by",
+        )
+        .filter(student_id=student.pk, academic_year=year)
+        .first()
+    )
+    return student_bus_summary_payload(assignment)
 
 
 def welfare_payload(welfare):

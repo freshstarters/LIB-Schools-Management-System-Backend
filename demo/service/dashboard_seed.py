@@ -15,6 +15,8 @@ from demo.models import (
     AdmissionApplicant,
     AttendanceRecord,
     AttendanceSession,
+    BusRoute,
+    BusStop,
     Campus,
     Classroom,
     Department,
@@ -30,6 +32,8 @@ from demo.models import (
     SchoolConfig,
     StaffProfile,
     Student,
+    StudentBusAssignment,
+    StudentGuardianLink,
     StudentInvoice,
     Subject,
     TeacherAbsence,
@@ -85,6 +89,7 @@ def seed_dashboard_domain():
         applicants = _seed_applicants()
         books = _seed_books()
         library_ops = _seed_library_loans_and_materials(today)
+        transport = _seed_transport_routes(year)
         audit = _seed_audit()
     return {
         "catchment": catchment,
@@ -96,6 +101,7 @@ def seed_dashboard_domain():
         "applicants": applicants,
         "books": books,
         "library_ops": library_ops,
+        "transport": transport,
         "audit": audit,
         "seed_school_day": str(_seed_school_day(today)),
     }
@@ -770,6 +776,137 @@ def _seed_library_loans_and_materials(today):
         materials_created += 1
 
     return {"loans": loans_created, "materials": materials_created}
+
+
+def _seed_transport_routes(year):
+    campuses = {c.name.lower(): c for c in Campus.objects.all()}
+    sinkor = next((c for name, c in campuses.items() if "sinkor" in name), None)
+    paynesville = next((c for name, c in campuses.items() if "paynesville" in name), None)
+    if sinkor is None:
+        sinkor = Campus.objects.order_by("name").first()
+    if sinkor is None:
+        return {"routes": 0, "assignments": 0}
+
+    specs = [
+        (
+            sinkor,
+            "RTE-SK-01",
+            "Sinkor–Tubman Blvd Express",
+            "LBR-BUS-104",
+            32,
+            "Moses Kollie",
+            "+231770412301",
+            "Comfort Toe",
+            "+231886412302",
+            [
+                ("ELWA Junction", time(6, 45), time(15, 45)),
+                ("Airfield Shortcut", time(7, 0), time(15, 30)),
+                ("Sinkor 12th Street", time(7, 15), time(15, 15)),
+                ("Gojo Sinkor Campus", time(7, 30), time(15, 0)),
+            ],
+        ),
+    ]
+    if paynesville is not None and paynesville.pk != sinkor.pk:
+        specs.append(
+            (
+                paynesville,
+                "RTE-PV-01",
+                "Paynesville–Red Light Shuttle",
+                "LBR-BUS-208",
+                28,
+                "Samuel Flomo",
+                "+231770523401",
+                "Grace Tarnue",
+                "+231886523402",
+                [
+                    ("Red Light Market", time(6, 40), time(15, 50)),
+                    ("Duport Road Junction", time(6, 55), time(15, 35)),
+                    ("SKD Boulevard", time(7, 10), time(15, 20)),
+                    ("Gojo Paynesville Campus", time(7, 25), time(15, 0)),
+                ],
+            )
+        )
+
+    routes_created = 0
+    assignments_created = 0
+    routes_by_campus = {}
+    for (
+        campus,
+        code,
+        name,
+        plate,
+        capacity,
+        driver_name,
+        driver_phone,
+        conductor_name,
+        conductor_phone,
+        stop_specs,
+    ) in specs:
+        route, made = BusRoute.objects.get_or_create(
+            campus=campus,
+            code=code,
+            defaults={
+                "name": name,
+                "vehicle_plate": plate,
+                "seat_capacity": capacity,
+                "driver_name": driver_name,
+                "driver_phone": driver_phone,
+                "conductor_name": conductor_name,
+                "conductor_phone": conductor_phone,
+                "is_active": True,
+            },
+        )
+        if made:
+            routes_created += 1
+        stops = []
+        for idx, (stop_name, pickup_t, dropoff_t) in enumerate(stop_specs, start=1):
+            stop, _ = BusStop.objects.get_or_create(
+                route=route,
+                order=idx,
+                defaults={
+                    "stop_name": stop_name,
+                    "pickup_time": pickup_t,
+                    "dropoff_time": dropoff_t,
+                },
+            )
+            stops.append(stop)
+        routes_by_campus[campus.pk] = (route, stops)
+
+    # Prioritize portal-linked students so Student and Parent portals immediately show assignments.
+    priority_ids = set(
+        StudentGuardianLink.objects.filter(guardian__user__isnull=False).values_list(
+            "student_id", flat=True
+        )
+    )
+    priority_ids.update(
+        Student.objects.filter(user__isnull=False).values_list("id", flat=True)
+    )
+
+    for campus_id, (route, stops) in routes_by_campus.items():
+        boarding_stops = stops[:-1] or stops
+        campus_students = list(
+            Student.objects.filter(campus_id=campus_id, status__in=ROSTER_STATUSES)
+            .order_by("student_code")
+        )
+        ordered = sorted(
+            campus_students,
+            key=lambda s: (0 if s.pk in priority_ids else 1, s.student_code),
+        )[:4]
+        for idx, student in enumerate(ordered):
+            if StudentBusAssignment.objects.filter(
+                student=student, academic_year=year
+            ).exists():
+                continue
+            stop = boarding_stops[idx % len(boarding_stops)]
+            StudentBusAssignment.objects.create(
+                student=student,
+                route=route,
+                stop=stop,
+                academic_year=year,
+            )
+            assignments_created += 1
+
+    return {"routes": routes_created, "assignments": assignments_created}
 
 
 def _seed_audit():
