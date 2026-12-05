@@ -19,6 +19,9 @@ from core.helpers.permissions import (
     VP_STUDENT_AFFAIRS,
     HasSchoolRole,
 )
+from core.integrations.email_adapter import email_configured
+from core.integrations.sms_adapter import sms_configured, sms_provider, sms_sender_id
+from core.integrations.whatsapp_adapter import default_whatsapp_template, whatsapp_configured
 from core.service.auth import public_config, user_from_bearer
 from demo.models import AcademicYear, Campus, GradeLevel, SchoolConfig
 from demo.service.school_service import (
@@ -202,25 +205,18 @@ class IntegrationStatusView(_SchoolView):
 
 
 def integration_status():
-    sender = _text("SMS_SENDER_ID")
+    sender = sms_sender_id()
     provider = _text("AI_PROVIDER")
     return {
-        "email_smtp": {"status": _flag(bool(getattr(settings, "EMAIL_CONFIGURED", False)))},
+        "email_smtp": {"status": _flag(email_configured())},
         "sms": {
-            "status": _flag(
-                _text("SMS_PROVIDER")
-                and _text("SMS_API_KEY")
-                and (_text("SMS_USERNAME") or _text("SMS_ACCOUNT_SID"))
-                and sender
-            ),
+            "status": _flag(sms_configured()),
+            "provider": sms_provider() or None,
             "sender_id": sender or None,
         },
         "whatsapp": {
-            "status": _flag(
-                _text("WHATSAPP_PHONE_NUMBER_ID")
-                and _text("WHATSAPP_ACCESS_TOKEN")
-                and _text("WHATSAPP_VERIFY_TOKEN")
-            )
+            "status": _flag(whatsapp_configured()),
+            "default_template": default_whatsapp_template(),
         },
         "google": {
             "status": _flag(

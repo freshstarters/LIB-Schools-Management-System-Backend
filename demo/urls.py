@@ -25,6 +25,18 @@ from demo.views.attendance import (
     AttendanceSummaryView,
     AttendanceUnlockView,
 )
+from demo.views.communications import (
+    AnnouncementArchiveView,
+    AnnouncementDetailView,
+    AnnouncementListView,
+    AnnouncementPublishView,
+    NotificationLogListView,
+    ParentInquiryDetailView,
+    ParentInquiryListView,
+    ParentInquiryReplyView,
+    SmsWalletTopUpView,
+    SmsWalletView,
+)
 from demo.views.dashboard import DashboardView, SearchView
 from demo.views.departments import DepartmentDetailView, DepartmentListView
 from demo.views.finance import (
@@ -449,6 +461,36 @@ urlpatterns = [
         "parents/<uuid:parent_id>/children/<uuid:link_id>/",
         ParentChildDetailView.as_view(),
         name="demo-parent-child-detail",
+    ),
+    path("announcements/", AnnouncementListView.as_view(), name="demo-announcement-list"),
+    path(
+        "announcements/<uuid:announcement_id>/",
+        AnnouncementDetailView.as_view(),
+        name="demo-announcement-detail",
+    ),
+    path(
+        "announcements/<uuid:announcement_id>/publish/",
+        AnnouncementPublishView.as_view(),
+        name="demo-announcement-publish",
+    ),
+    path(
+        "announcements/<uuid:announcement_id>/archive/",
+        AnnouncementArchiveView.as_view(),
+        name="demo-announcement-archive",
+    ),
+    path("sms-wallet/", SmsWalletView.as_view(), name="demo-sms-wallet"),
+    path("sms-wallet/topup/", SmsWalletTopUpView.as_view(), name="demo-sms-wallet-topup"),
+    path("notifications/logs/", NotificationLogListView.as_view(), name="demo-notification-logs"),
+    path("inquiries/", ParentInquiryListView.as_view(), name="demo-inquiry-list"),
+    path(
+        "inquiries/<uuid:inquiry_id>/",
+        ParentInquiryDetailView.as_view(),
+        name="demo-inquiry-detail",
+    ),
+    path(
+        "inquiries/<uuid:inquiry_id>/replies/",
+        ParentInquiryReplyView.as_view(),
+        name="demo-inquiry-replies",
     ),
     path("auth/config/", DemoConfigView.as_view(), name="demo-auth-config"),
     path("auth/sessions/", SessionsView.as_view(door=DOOR_DEMO), name="demo-auth-sessions"),
