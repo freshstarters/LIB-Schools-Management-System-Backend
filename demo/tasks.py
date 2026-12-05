@@ -1,17 +1,31 @@
 """Celery tasks for the Gojo School demo app."""
 
+from decimal import Decimal
 import csv
 import io
 import zipfile
 
 from celery import shared_task
+from django.db import transaction
 from django.utils import timezone
 from django.utils.text import slugify
 
+from core.integrations.email_adapter import send_email
+from core.integrations.sms_adapter import send_sms, sms_configured, sms_sender_id
 from core.integrations.storage import store_private_bytes
 from core.integrations.transactional_email import deliver
+from core.integrations.whatsapp_adapter import send_whatsapp
 from core.models.access import NotificationLog
-from demo.models import AbsenceAlert, ExamClearance, ReportExportJob, SchoolConfig, Student
+from demo.models import (
+    AbsenceAlert,
+    Announcement,
+    ExamClearance,
+    ReportExportJob,
+    SchoolConfig,
+    SmsWallet,
+    SmsWalletTransaction,
+    Student,
+)
 from demo.service import grading_service as grading
 
 
@@ -179,3 +193,163 @@ def generate_bulk_report_cards(job_id):
         job.error_message = str(exc)[:500]
         job.save(update_fields=["status", "error_message", "updated_at"])
         raise
+
+
+@shared_task(name="demo.dispatch_announcement_notifications")
+def dispatch_announcement_notifications(announcement_id, reserved_amount_lrd="0.00", segments=1):
+    """Dispatch announcement notifications across Email, SMS, and WhatsApp."""
+    from demo.service.communications_service import (
+        ensure_sms_wallet,
+        resolve_announcement_recipients,
+        sms_message_text,
+    )
+
+    announcement = Announcement.objects.filter(pk=announcement_id).first()
+    if announcement is None or announcement.status != Announcement.Status.PUBLISHED:
+        return {"status": "skipped"}
+
+    channels = set(announcement.channels or [])
+    recipients = resolve_announcement_recipients(announcement)
+    email_sent = 0
+    sms_sent = 0
+    whatsapp_sent = 0
+
+    if Announcement.Channel.EMAIL in channels:
+        for target in recipients["email"]:
+            log = send_email(
+                recipient=target["recipient"],
+                subject=announcement.title,
+                body=announcement.body,
+                user=target["user"],
+                app_scope="demo",
+                reference_type="announcement",
+                reference_id=str(announcement.pk),
+            )
+            if log.status == NotificationLog.Status.SENT:
+                email_sent += 1
+
+    if Announcement.Channel.WHATSAPP in channels:
+        for target in recipients["whatsapp"]:
+            log = send_whatsapp(
+                recipient=target["recipient"],
+                template_name=announcement.whatsapp_template_name or None,
+                body_params=[announcement.title, announcement.body],
+                subject=announcement.title,
+                user=target["user"],
+                app_scope="demo",
+                reference_type="announcement",
+                reference_id=str(announcement.pk),
+            )
+            if log.status == NotificationLog.Status.SENT:
+                whatsapp_sent += 1
+
+    if Announcement.Channel.SMS in channels:
+        message_text = sms_message_text(announcement)
+        wallet = ensure_sms_wallet()
+        reserved = Decimal(str(reserved_amount_lrd or "0.00")).quantize(Decimal("0.01"))
+        if not sms_configured():
+            for target in recipients["sms"]:
+                send_sms(
+                    recipient=target["recipient"],
+                    message=message_text,
+                    subject=announcement.title,
+                    user=target["user"],
+                    app_scope="demo",
+                    reference_type="announcement",
+                    reference_id=str(announcement.pk),
+                )
+        else:
+            sender = sms_sender_id()
+            for target in recipients["sms"]:
+                log = send_sms(
+                    recipient=target["recipient"],
+                    message=message_text,
+                    subject=announcement.title,
+                    sender_id=sender,
+                    user=target["user"],
+                    app_scope="demo",
+                    reference_type="announcement",
+                    reference_id=str(announcement.pk),
+                )
+                if log.status == NotificationLog.Status.SENT:
+                    sms_sent += 1
+
+            actual_cost = (
+                Decimal(sms_sent) * Decimal(max(int(segments or 1), 1)) * wallet.unit_cost_lrd
+            ).quantize(Decimal("0.01"))
+            refund = (reserved - actual_cost).quantize(Decimal("0.01"))
+            if refund > Decimal("0.00"):
+                with transaction.atomic():
+                    locked_wallet = SmsWallet.objects.select_for_update().get(singleton=True)
+                    locked_wallet.balance_lrd = (
+                        locked_wallet.balance_lrd + refund
+                    ).quantize(Decimal("0.01"))
+                    locked_wallet.save(update_fields=["balance_lrd", "updated_at"])
+                    SmsWalletTransaction.objects.create(
+                        wallet=locked_wallet,
+                        transaction_type=SmsWalletTransaction.TransactionType.REFUND,
+                        amount_lrd=refund,
+                        balance_after_lrd=locked_wallet.balance_lrd,
+                        payment_method=SmsWalletTransaction.PaymentMethod.SYSTEM,
+                        reference=f"ANN-{str(announcement.pk)[:8].upper()}",
+                        note="Refund for unsent or failed SMS recipients",
+                        announcement=announcement,
+                        created_by=announcement.published_by,
+                    )
+            announcement.actual_sms_sent = sms_sent
+            announcement.actual_sms_cost_lrd = actual_cost
+            announcement.save(
+                update_fields=["actual_sms_sent", "actual_sms_cost_lrd", "updated_at"]
+            )
+
+    return {
+        "status": "completed",
+        "email_sent": email_sent,
+        "sms_sent": sms_sent,
+        "whatsapp_sent": whatsapp_sent,
+    }
+
+
+@shared_task(name="demo.publish_scheduled_announcement")
+def publish_scheduled_announcement(announcement_id, expected_updated_at=None):
+    """Idempotently publish a scheduled announcement when its ETA arrives."""
+    from demo.service.communications_service import publish_announcement
+
+    announcement = Announcement.objects.filter(pk=announcement_id).first()
+    if announcement is None or announcement.status != Announcement.Status.SCHEDULED:
+        return {"status": "ignored"}
+    if expected_updated_at and announcement.updated_at.isoformat() != expected_updated_at:
+        return {"status": "stale"}
+    if announcement.scheduled_for and announcement.scheduled_for > timezone.now():
+        return {"status": "early"}
+
+    actor = announcement.created_by
+    memberships = list(actor.memberships.all()) if actor is not None else []
+    if not memberships:
+        return {"status": "missing_actor"}
+    publish_announcement(str(announcement.pk), memberships, actor)
+    return {"status": "published"}
+
+
+@shared_task(name="demo.publish_due_announcements")
+def publish_due_announcements():
+    """Safety-net sweep for scheduled announcements whose publish time has passed."""
+    from demo.service.communications_service import publish_announcement
+
+    now = timezone.now()
+    due_rows = Announcement.objects.filter(
+        status=Announcement.Status.SCHEDULED,
+        scheduled_for__lte=now,
+    ).select_related("created_by")
+    published = 0
+    for row in due_rows:
+        actor = row.created_by
+        memberships = list(actor.memberships.all()) if actor is not None else []
+        if not memberships:
+            continue
+        try:
+            publish_announcement(str(row.pk), memberships, actor)
+            published += 1
+        except Exception:
+            continue
+    return {"published": published}

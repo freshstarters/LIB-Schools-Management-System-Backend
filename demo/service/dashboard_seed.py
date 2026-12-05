@@ -8,11 +8,13 @@ from django.core.files.base import ContentFile
 from django.db import transaction
 from django.utils import timezone
 
+from core.integrations.sms_adapter import sms_sender_id
 from core.models import RoleMembership, User
 from core.service.audit_service import write_audit_event
 from demo.models import (
     AcademicYear,
     AdmissionApplicant,
+    Announcement,
     AttendanceRecord,
     AttendanceSession,
     BusRoute,
@@ -24,12 +26,17 @@ from demo.models import (
     ExamClearance,
     FeeSchedule,
     GradeLevel,
+    GuardianProfile,
     LibraryBook,
     LibraryLoan,
     LibraryMaterial,
     MarkingPeriod,
+    ParentInquiry,
+    ParentInquiryReply,
     PaymentReceipt,
     SchoolConfig,
+    SmsWallet,
+    SmsWalletTransaction,
     StaffProfile,
     Student,
     StudentBusAssignment,
@@ -90,6 +97,7 @@ def seed_dashboard_domain():
         books = _seed_books()
         library_ops = _seed_library_loans_and_materials(today)
         transport = _seed_transport_routes(year)
+        communications = _seed_communications()
         audit = _seed_audit()
     return {
         "catchment": catchment,
@@ -102,6 +110,7 @@ def seed_dashboard_domain():
         "books": books,
         "library_ops": library_ops,
         "transport": transport,
+        "communications": communications,
         "audit": audit,
         "seed_school_day": str(_seed_school_day(today)),
     }
@@ -963,3 +972,146 @@ def _seed_audit():
         )
         created += 1
     return created
+
+
+def _seed_communications():
+    principal = User.objects.filter(
+        memberships__role=RoleMembership.Role.PRINCIPAL,
+        app_scope=User.AppScope.DEMO,
+    ).first()
+    bursar = User.objects.filter(
+        memberships__role=RoleMembership.Role.BUSINESS_MANAGER,
+        app_scope=User.AppScope.DEMO,
+    ).first()
+
+    wallet, wallet_created = SmsWallet.objects.get_or_create(
+        singleton=True,
+        defaults={
+            "balance_lrd": Decimal("28450.00"),
+            "unit_cost_lrd": Decimal("15.00"),
+            "sender_id": sms_sender_id(),
+        },
+    )
+    if wallet_created:
+        SmsWalletTransaction.objects.create(
+            wallet=wallet,
+            transaction_type=SmsWalletTransaction.TransactionType.TOPUP,
+            amount_lrd=Decimal("28450.00"),
+            balance_after_lrd=Decimal("28450.00"),
+            payment_method=SmsWalletTransaction.PaymentMethod.LONESTAR_MTN_MOMO,
+            reference="MOMO-SEED-28450",
+            note="Opening Gojo Institute Parent SMS Wallet balance",
+            created_by=bursar or principal,
+        )
+
+    announcements_created = 0
+    if not Announcement.objects.exists():
+        now = timezone.now()
+        senior_high = Division.objects.filter(code="senior-high").first()
+        sinkor = Campus.objects.filter(code="sinkor").first()
+        specs = [
+            {
+                "title": "Period 2 Report Card Issuance & PTA Forum",
+                "body": (
+                    "Dear Parents, Period 2 report cards will be distributed this Friday "
+                    "from 9:00 AM to 1:00 PM at the Sinkor campus auditorium."
+                ),
+                "audience_type": Announcement.AudienceType.PARENTS_ONLY,
+                "channels": [Announcement.Channel.IN_APP, Announcement.Channel.EMAIL, Announcement.Channel.SMS],
+                "status": Announcement.Status.PUBLISHED,
+                "published_at": now - timedelta(days=2),
+            },
+            {
+                "title": "Grade 9 & 12 WAEC Registration Clearance Deadline",
+                "body": (
+                    "All WAEC and WASSCE candidates must settle exam registration fees "
+                    "with the Business Manager desk before Friday afternoon."
+                ),
+                "audience_type": Announcement.AudienceType.WAEC_CANDIDATES,
+                "channels": [Announcement.Channel.IN_APP, Announcement.Channel.SMS],
+                "status": Announcement.Status.DRAFT,
+                "published_at": None,
+            },
+            {
+                "title": "Senior High Mid-Term Science Lab Schedule",
+                "body": (
+                    "Senior High science practicals run Monday through Wednesday after "
+                    "fourth period in the Sinkor laboratory."
+                ),
+                "audience_type": Announcement.AudienceType.DIVISION if senior_high else Announcement.AudienceType.ALL_CAMPUS,
+                "target_division": senior_high,
+                "channels": [Announcement.Channel.IN_APP],
+                "status": Announcement.Status.PUBLISHED,
+                "published_at": now - timedelta(days=5),
+            },
+            {
+                "title": "Sinkor Campus Saturday Gate Maintenance",
+                "body": (
+                    "Main Tubman Blvd gate maintenance begins Saturday at 8:00 AM. "
+                    "Weekend study hall students should enter through the annex gate."
+                ),
+                "audience_type": Announcement.AudienceType.CAMPUS if sinkor else Announcement.AudienceType.ALL_CAMPUS,
+                "target_campus": sinkor,
+                "channels": [Announcement.Channel.IN_APP, Announcement.Channel.EMAIL],
+                "status": Announcement.Status.SCHEDULED,
+                "scheduled_for": now + timedelta(days=3),
+                "published_at": None,
+            },
+        ]
+        for spec in specs:
+            Announcement.objects.create(
+                **spec,
+                created_by=principal,
+                published_by=principal if spec["status"] == Announcement.Status.PUBLISHED else None,
+            )
+            announcements_created += 1
+
+    inquiries_created = 0
+    if not ParentInquiry.objects.exists():
+        guardians = list(GuardianProfile.objects.order_by("full_name")[:3])
+        for idx, guardian in enumerate(guardians):
+            link = StudentGuardianLink.objects.filter(guardian=guardian).select_related("student").first()
+            student = link.student if link else None
+            if idx == 0:
+                ParentInquiry.objects.create(
+                    guardian=guardian,
+                    student=student,
+                    category=ParentInquiry.Category.BILLING,
+                    subject="Period 2 Tuition Receipt Confirmation",
+                    body="Good morning, I paid via Lonestar MTN MoMo yesterday and want to confirm exam clearance is updated.",
+                    status=ParentInquiry.Status.OPEN,
+                    is_unread_by_staff=True,
+                )
+            elif idx == 1:
+                ParentInquiry.objects.create(
+                    guardian=guardian,
+                    student=student,
+                    category=ParentInquiry.Category.TRANSPORT,
+                    subject="Sinkor Bus Route Morning Pickup Time",
+                    body="Could you confirm the Congo Town junction pickup window for next week?",
+                    status=ParentInquiry.Status.OPEN,
+                    is_unread_by_staff=True,
+                )
+            else:
+                inq = ParentInquiry.objects.create(
+                    guardian=guardian,
+                    student=student,
+                    category=ParentInquiry.Category.ACADEMICS,
+                    subject="WAEC Mock Exam Study Guide",
+                    body="Will Grade 12 candidates receive printed past-paper booklets before mock week?",
+                    status=ParentInquiry.Status.IN_PROGRESS,
+                    is_unread_by_staff=False,
+                )
+                ParentInquiryReply.objects.create(
+                    inquiry=inq,
+                    author=principal,
+                    author_role="principal",
+                    body="Yes, PDF past-paper packs are already posted in Library & Books and printed copies will be issued Monday.",
+                )
+            inquiries_created += 1
+
+    return {
+        "wallet_created": wallet_created,
+        "announcements": announcements_created,
+        "inquiries": inquiries_created,
+    }
