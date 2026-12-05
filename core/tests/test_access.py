@@ -313,6 +313,7 @@ class AccessTests(TestCase):
         self.assertEqual(clash.status_code, 409)
         self.assertEqual(clash.json()["code"], "idempotency_conflict")
 
+    @override_settings(SMS_PROVIDER="", SMS_API_KEY="", SMS_SENDER_ID="")
     def test_phone_reset_emails_the_account_once(self):
         from django.core import mail
 

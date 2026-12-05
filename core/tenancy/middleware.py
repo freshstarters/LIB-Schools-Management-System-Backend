@@ -13,7 +13,7 @@ from core.tenancy.context import activate_platform, activate_tenant, reset_conte
 
 logger = logging.getLogger(__name__)
 
-_BYPASS = ("/api/demo/v1", "/api/health", "/api/ready", "/api/schema", "/admin")
+_BYPASS = ("/api/demo/v1", "/api/v1/webhooks", "/api/health", "/api/ready", "/api/schema", "/admin")
 _PUBLIC_DEMO_AUTH = (
     "/api/demo/v1/auth/config",
     "/api/demo/v1/auth/login",

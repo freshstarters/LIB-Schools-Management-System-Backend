@@ -27,6 +27,7 @@ from core.views.onboarding import (
     PasswordResetRequestView,
 )
 from core.views.platform import platform_ping
+from core.views.webhooks import WhatsAppWebhookView
 
 urlpatterns = [
     path("auth/config/", ConfigView.as_view(), name="auth-config"),
@@ -127,4 +128,5 @@ urlpatterns = [
     path("divisions/<uuid:pk>/", DivisionDetailView.as_view(), name="division-detail"),
     path("subjects/", SubjectListView.as_view(), name="subject-list"),
     path("subjects/<uuid:pk>/", SubjectDetailView.as_view(), name="subject-detail"),
+    path("webhooks/whatsapp/", WhatsAppWebhookView.as_view(), name="whatsapp-webhook"),
 ]

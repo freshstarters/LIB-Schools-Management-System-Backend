@@ -160,6 +160,7 @@ SMS_SENDER_ID = os.environ.get("SMS_SENDER_ID", "").strip()
 WHATSAPP_PHONE_NUMBER_ID = os.environ.get("WHATSAPP_PHONE_NUMBER_ID", "").strip()
 WHATSAPP_ACCESS_TOKEN = os.environ.get("WHATSAPP_ACCESS_TOKEN", "").strip()
 WHATSAPP_VERIFY_TOKEN = os.environ.get("WHATSAPP_VERIFY_TOKEN", "").strip()
+WHATSAPP_DEFAULT_TEMPLATE = os.environ.get("WHATSAPP_DEFAULT_TEMPLATE", "").strip()
 
 AI_PROVIDER = os.environ.get("AI_PROVIDER", "").strip()
 AI_API_KEY = os.environ.get("AI_API_KEY", "").strip()

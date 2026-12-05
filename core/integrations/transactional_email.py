@@ -1,65 +1,67 @@
-"""Transactional email. SMS stays unconfigured until its gateway story."""
+"""Backward-compatible multi-channel notification facade."""
 
-import logging
-
-from django.conf import settings
-from django.core.mail import send_mail
-
+from core.integrations.email_adapter import send_email
+from core.integrations.sms_adapter import send_sms
+from core.integrations.whatsapp_adapter import send_whatsapp
 from core.models.access import NotificationLog
 
-logger = logging.getLogger(__name__)
 
-
-def deliver(*, recipient, subject, body, channel="email", user=None):
-    """Send one message and record the status. The body is not logged."""
-    if channel != NotificationLog.Channel.EMAIL:
-        return _record(
-            user=user,
+def deliver(
+    *,
+    recipient,
+    subject,
+    body,
+    channel=NotificationLog.Channel.EMAIL,
+    user=None,
+    app_scope="",
+    reference_type="",
+    reference_id="",
+    template_name=None,
+    body_params=None,
+):
+    """Dispatch one notification through the matching adapter and return its status."""
+    if channel == NotificationLog.Channel.EMAIL:
+        log = send_email(
             recipient=recipient,
             subject=subject,
-            channel=channel,
-            status=NotificationLog.Status.UNCONFIGURED,
-        )
-    if not settings.DEBUG and not settings.EMAIL_CONFIGURED:
-        return _record(
+            body=body,
             user=user,
+            app_scope=app_scope,
+            reference_type=reference_type,
+            reference_id=reference_id,
+        )
+        return log.status
+    if channel == NotificationLog.Channel.SMS:
+        log = send_sms(
             recipient=recipient,
+            message=body,
             subject=subject,
-            channel=channel,
-            status=NotificationLog.Status.UNCONFIGURED,
-        )
-    try:
-        send_mail(
-            subject,
-            body,
-            settings.DEFAULT_FROM_EMAIL or "noreply@localhost",
-            [recipient],
-            fail_silently=False,
-        )
-    except Exception:
-        logger.warning("transactional email failed recipient=%s", recipient)
-        return _record(
             user=user,
-            recipient=recipient,
-            subject=subject,
-            channel=channel,
-            status=NotificationLog.Status.FAILED,
+            app_scope=app_scope,
+            reference_type=reference_type,
+            reference_id=reference_id,
         )
-    return _record(
+        return log.status
+    if channel == NotificationLog.Channel.WHATSAPP:
+        log = send_whatsapp(
+            recipient=recipient,
+            template_name=template_name,
+            body_params=body_params,
+            subject=subject,
+            user=user,
+            app_scope=app_scope,
+            reference_type=reference_type,
+            reference_id=reference_id,
+        )
+        return log.status
+    log = NotificationLog.objects.create(
         user=user,
-        recipient=recipient,
-        subject=subject,
+        recipient=(recipient or "")[:254],
+        subject=(subject or "")[:200],
         channel=channel,
-        status=NotificationLog.Status.SENT,
+        status=NotificationLog.Status.UNCONFIGURED,
+        app_scope=(app_scope or "")[:8],
+        reference_type=(reference_type or "")[:32],
+        reference_id=str(reference_id or "")[:64],
     )
-
-
-def _record(*, user, recipient, subject, channel, status):
-    NotificationLog.objects.create(
-        user=user,
-        recipient=recipient or "",
-        subject=subject,
-        channel=channel,
-        status=status,
-    )
-    return status
+    return log.status

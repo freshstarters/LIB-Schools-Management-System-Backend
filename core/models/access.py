@@ -146,9 +146,12 @@ class NotificationLog(models.Model):
     class Channel(models.TextChoices):
         EMAIL = "email"
         SMS = "sms"
+        WHATSAPP = "whatsapp"
 
     class Status(models.TextChoices):
+        QUEUED = "QUEUED"
         SENT = "SENT"
+        DELIVERED = "DELIVERED"
         FAILED = "FAILED"
         UNCONFIGURED = "UNCONFIGURED"
 
@@ -160,10 +163,21 @@ class NotificationLog(models.Model):
         on_delete=models.SET_NULL,
         related_name="notification_logs",
     )
-    channel = models.CharField(max_length=8, choices=Channel.choices)
+    channel = models.CharField(max_length=16, choices=Channel.choices)
     status = models.CharField(max_length=16, choices=Status.choices)
     recipient = models.CharField(max_length=254, blank=True)
     subject = models.CharField(max_length=200, blank=True)
+    provider = models.CharField(max_length=32, blank=True, default="")
+    provider_message_id = models.CharField(
+        max_length=128,
+        blank=True,
+        default="",
+        db_index=True,
+    )
+    error_message = models.CharField(max_length=255, blank=True, default="")
+    app_scope = models.CharField(max_length=8, blank=True, default="")
+    reference_type = models.CharField(max_length=32, blank=True, default="")
+    reference_id = models.CharField(max_length=64, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
