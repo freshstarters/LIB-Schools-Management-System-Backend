@@ -8,6 +8,13 @@ from demo.models.academics import (
 )
 from demo.models.admissions import AdmissionApplicant
 from demo.models.attendance import AbsenceAlert, AttendanceRecord, AttendanceSession
+from demo.models.communications import (
+    Announcement,
+    ParentInquiry,
+    ParentInquiryReply,
+    SmsWallet,
+    SmsWalletTransaction,
+)
 from demo.models.finance import ExamClearance, FeeSchedule, PaymentReceipt, StudentInvoice
 from demo.models.grades import (
     GradeEntry,
@@ -42,6 +49,7 @@ __all__ = [
     "AbsenceAlert",
     "AcademicYear",
     "AdmissionApplicant",
+    "Announcement",
     "AttendanceRecord",
     "AttendanceSession",
     "AuthorizedPickup",
@@ -62,10 +70,14 @@ __all__ = [
     "LibraryLoan",
     "LibraryMaterial",
     "MarkingPeriod",
+    "ParentInquiry",
+    "ParentInquiryReply",
     "PaymentReceipt",
     "PromotionDecision",
     "ReportExportJob",
     "SchoolConfig",
+    "SmsWallet",
+    "SmsWalletTransaction",
     "StaffProfile",
     "Student",
     "StudentBusAssignment",
