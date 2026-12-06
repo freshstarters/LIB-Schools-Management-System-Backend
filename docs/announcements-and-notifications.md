@@ -45,3 +45,7 @@ All notification attempts are recorded in `core.models.NotificationLog` with `ch
 - `GET/POST /api/demo/v1/inquiries/`
 - `GET/PATCH /api/demo/v1/inquiries/<uuid:inquiry_id>/`
 - `POST /api/demo/v1/inquiries/<uuid:inquiry_id>/replies/`
+
+## Local Seed
+
+`python manage.py seed_gojo_demo` (when `DEBUG=True` and `SEED_GOJO_PASSWORD` is set) idempotently seeds `PUBLISHED`, `DRAFT`, and `SCHEDULED` `Announcement` records without sending live SMS (`actual_sms_sent = 0`), initializes the `SmsWallet` with an opening `TOPUP` ledger transaction, and seeds sample `ParentInquiry` threads. AI Assist credentials are never seeded.

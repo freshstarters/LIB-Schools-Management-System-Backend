@@ -33,3 +33,7 @@ Gojo Institute manages campus shuttle routes, ordered pickup and drop-off stops,
 
 - **Student Inspector (`Welfare & Pickup` subtab):** Displays the student's current assigned route code and name, vehicle plate, stop, pickup/drop-off times, driver/conductor contacts, and deep-link to `/transport`. Principal and Support Staff can assign, change route/stop, or remove the assignment directly from the drawer.
 - **Parent & Student Portals:** The `School Bus Routes` screen highlights the student's or linked children's assigned route and stop schedule alongside active campus routes without exposing other students' names or roster counts.
+
+## Local Seed
+
+`python manage.py seed_gojo_demo` (when `DEBUG=True` and `SEED_GOJO_PASSWORD` is set) idempotently seeds an active `BusRoute` with ordered `BusStop` rows and `StudentBusAssignment` riders for every campus (`Sinkor–Tubman Blvd Express`, `Paynesville–Red Light Shuttle`, `Gardnersville–Freeway Shuttle`, and a fallback for any additional campus).

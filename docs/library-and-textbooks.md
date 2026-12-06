@@ -36,3 +36,7 @@ Gojo Institute manages campus textbook inventory, PDF study materials with grade
 - **Upload scoping:** Principal and Support Staff (Librarian) can upload for any subject, grade level, and optional Senior High department. Teachers can upload only for subjects, grades, and (when set) departments matching their `ClassSubjectAssignment` or `TimetableSlot` records.
 - **Student & Parent scoping:** Below Grade 10, `department` must be `null`. From Grade 10–12, `department` is optional (`null` applies to all departments in that grade; a specific department restricts access to students enrolled in that department). Requests by students or parents for mismatched grades or departments return `403`.
 - **View vs. Download:** `GET /api/demo/v1/library/materials/<id>/file/` streams `application/pdf` inline by default, or as an attachment when `?download=1` is passed.
+
+## Local Seed
+
+`python manage.py seed_gojo_demo` (when `DEBUG=True` and `SEED_GOJO_PASSWORD` is set) idempotently seeds campus catalog books, `ISSUED` and `OVERDUE` `LibraryLoan` records, and ~304 lightweight `LibraryMaterial` PDFs spanning Nursery–Grade 12, subjects, and all seven Senior High departments (including Grade 11 subject + department PDFs). Seeded PDFs are written strictly to local `MEDIA_ROOT/library/materials/seed/` without uploading to object storage, and `DEBUG`-only local reads allow viewing and downloading them while real staff uploads continue using the configured storage backend.

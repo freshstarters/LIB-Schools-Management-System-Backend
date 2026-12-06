@@ -54,3 +54,7 @@ Receipts are never hard-deleted. `POST /api/demo/v1/fees/payments/<id>/void/` re
 Exam Clearance (`cleared`, `conditional`, `hold`) is automatically evaluated from the student's academic-year payment progress against `SchoolConfig` thresholds (`sem1_clearance_threshold_pct`, `sem2_clearance_threshold_pct`, and `conditional_clearance_threshold_pct`).
 
 `POST /api/demo/v1/fees/clearance/override/` allows the Business Manager or Principal to issue a time-bound manual override (`cleared`, `conditional`, `hold`, mandatory `reason`, optional `expires_at`) or restore automatic calculation (`status: "auto"`). Expired overrides automatically revert to the computed status on read across Finance and portal report card checks (`hold_blocks_portal_report_card`).
+
+## Local Seed
+
+`python manage.py seed_gojo_demo` (when `DEBUG=True` and `SEED_GOJO_PASSWORD` is set) idempotently seeds Morning and Evening `FeeSchedule` rows for every campus and division (with lower Evening amounts for the same lines), `paid`/`partial`/`open` `StudentInvoice` rows, LRD and USD-tendered `CONFIRMED` receipts, one `VOIDED` receipt with audit metadata, and mixed `ExamClearance` statuses (`cleared`, `conditional` including a manual override, and `hold`).
