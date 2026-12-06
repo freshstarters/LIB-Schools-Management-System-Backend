@@ -165,6 +165,7 @@ WHATSAPP_DEFAULT_TEMPLATE = os.environ.get("WHATSAPP_DEFAULT_TEMPLATE", "").stri
 AI_PROVIDER = os.environ.get("AI_PROVIDER", "").strip()
 AI_API_KEY = os.environ.get("AI_API_KEY", "").strip()
 AI_MODEL = os.environ.get("AI_MODEL", "").strip()
+AI_RATE_LIMIT = os.environ.get("AI_RATE_LIMIT", "20/hour").strip() or "20/hour"
 
 MTN_MOMO_ENV = os.environ.get("MTN_MOMO_ENV", "").strip()
 MTN_MOMO_SUBSCRIPTION_KEY = os.environ.get("MTN_MOMO_SUBSCRIPTION_KEY", "").strip()
@@ -236,6 +237,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "auth_login": "5/min",
         "auth_recovery": "5/min",
+        "ai_assist": AI_RATE_LIMIT,
     },
 }
 
