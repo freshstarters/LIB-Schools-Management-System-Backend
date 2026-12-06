@@ -2,7 +2,10 @@
 
 from datetime import timedelta
 import os
+from pathlib import Path
 from uuid import UUID
+
+from django.conf import settings
 
 from django.db import IntegrityError, transaction
 from django.db.models import Count, F, Q
@@ -1077,6 +1080,18 @@ def upload_material(payload, pdf_file, memberships, actor):
     return material_payload(material)
 
 
+def _local_seed_material_path(file_name):
+    if not settings.DEBUG or not file_name or not file_name.startswith("library/materials/seed/"):
+        return None
+    media_root = Path(getattr(settings, "MEDIA_ROOT", "") or "media").resolve()
+    candidate = (media_root / file_name).resolve()
+    try:
+        candidate.relative_to(media_root)
+    except ValueError:
+        return None
+    return candidate
+
+
 def delete_material(material_id, memberships, actor):
     roles = _roles(memberships)
     if not roles.intersection(UPLOAD_ROLES):
@@ -1104,10 +1119,19 @@ def delete_material(material_id, memberships, actor):
             headline=f"{_actor_name(actor)} deleted study PDF {title}",
         )
     if storage and file_name:
-        try:
-            storage.delete(file_name)
-        except Exception:
-            pass
+        still_referenced = LibraryMaterial.objects.filter(pdf_file=file_name).exists()
+        if not still_referenced:
+            local_path = _local_seed_material_path(file_name)
+            if local_path is not None:
+                try:
+                    local_path.unlink(missing_ok=True)
+                except Exception:
+                    pass
+            else:
+                try:
+                    storage.delete(file_name)
+                except Exception:
+                    pass
 
 
 def open_material_file(material_id, memberships, actor):
@@ -1137,8 +1161,12 @@ def open_material_file(material_id, memberships, actor):
 
     if not material.pdf_file or not material.pdf_file.name:
         raise NotFound("PDF file is missing for this study material.")
-    with material.pdf_file.open("rb") as handle:
-        content = handle.read()
+    local_path = _local_seed_material_path(material.pdf_file.name)
+    if local_path is not None and local_path.is_file():
+        content = local_path.read_bytes()
+    else:
+        with material.pdf_file.open("rb") as handle:
+            content = handle.read()
     filename = material.original_filename or os.path.basename(material.pdf_file.name) or "material.pdf"
     if not filename.lower().endswith(".pdf"):
         filename = f"{filename}.pdf"

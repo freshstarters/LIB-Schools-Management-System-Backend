@@ -4,52 +4,43 @@ from datetime import datetime, time, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
-from django.core.files.base import ContentFile
 from django.db import transaction
 from django.utils import timezone
 
-from core.integrations.sms_adapter import sms_sender_id
 from core.models import RoleMembership, User
 from core.service.audit_service import write_audit_event
 from demo.models import (
-    AcademicYear,
-    AdmissionApplicant,
-    Announcement,
     AttendanceRecord,
     AttendanceSession,
-    BusRoute,
-    BusStop,
     Campus,
     Classroom,
-    Department,
     Division,
     ExamClearance,
     FeeSchedule,
     GradeLevel,
-    GuardianProfile,
-    LibraryBook,
-    LibraryLoan,
-    LibraryMaterial,
-    MarkingPeriod,
-    ParentInquiry,
-    ParentInquiryReply,
     PaymentReceipt,
     SchoolConfig,
-    SmsWallet,
-    SmsWalletTransaction,
-    StaffProfile,
     Student,
-    StudentBusAssignment,
-    StudentGuardianLink,
     StudentInvoice,
-    Subject,
     TeacherAbsence,
     TimetableSlot,
     WaecCandidate,
 )
 from demo.service.attendance_service import ROSTER_STATUSES
+from demo.service.campus_ops_seed import (
+    seed_applicants,
+    seed_communications,
+    seed_transport_routes,
+)
 from demo.service.dashboard_service import CATCHMENT_ZONES
-from demo.service.finance_service import schedule_itemized_dict
+from demo.service.finance_service import (
+    recalculate_exam_clearance,
+    schedule_itemized_dict,
+)
+from demo.service.library_seed import (
+    seed_books,
+    seed_library_loans_and_materials,
+)
 from demo.service.waec_service import apply_readiness
 
 TUITION_LRD = Decimal("192000.00")
@@ -91,13 +82,13 @@ def seed_dashboard_domain():
         attendance = _seed_today_attendance(today)
         uncovered = _seed_uncovered(today)
         schedules = _seed_fee_schedules(year)
-        invoices = _seed_invoices(year, period, fx, today)
+        invoices = _seed_invoices(year, period, fx, today, config)
         waec = _seed_waec(year, config.pass_threshold)
-        applicants = _seed_applicants()
-        books = _seed_books()
-        library_ops = _seed_library_loans_and_materials(today)
-        transport = _seed_transport_routes(year)
-        communications = _seed_communications()
+        applicants = seed_applicants()
+        books = seed_books()
+        library_ops = seed_library_loans_and_materials(today)
+        transport = seed_transport_routes(year)
+        communications = seed_communications()
         audit = _seed_audit()
     return {
         "catchment": catchment,
@@ -326,7 +317,31 @@ def _seed_fee_schedules(year):
     return created
 
 
-def _seed_invoices(year, period, fx, today):
+def _clearance_status_for_amounts(paid, total, period, config):
+    if total <= Decimal("0.00"):
+        pct = Decimal("100.00")
+    else:
+        pct = min(
+            Decimal("100.00"),
+            ((paid / total) * Decimal("100.00")).quantize(Decimal("0.01")),
+        )
+    sem1_req = config.sem1_clearance_threshold_pct if config is not None else Decimal("50.00")
+    sem2_req = config.sem2_clearance_threshold_pct if config is not None else Decimal("100.00")
+    cond_req = config.conditional_clearance_threshold_pct if config is not None else Decimal("25.00")
+    semester = period.semester if period is not None else 1
+    required = sem2_req if semester >= 2 else sem1_req
+    if pct >= required:
+        return ExamClearance.Status.CLEARED
+    if cond_req > Decimal("0.00") and pct >= cond_req:
+        return ExamClearance.Status.CONDITIONAL
+    return ExamClearance.Status.HOLD
+
+
+def _seed_invoices(year, period, fx, today, config=None):
+    bursar = User.objects.filter(
+        memberships__role=RoleMembership.Role.BUSINESS_MANAGER,
+        app_scope=User.AppScope.DEMO,
+    ).first()
     students = list(
         Student.objects.filter(status__in=ROSTER_STATUSES)
         .select_related("current_classroom__grade_level")
@@ -375,8 +390,12 @@ def _seed_invoices(year, period, fx, today):
             paid = total_lrd
             status = StudentInvoice.Status.PAID
             balance = Decimal("0")
-        elif bucket < 8:
-            paid = (total_lrd / 2).quantize(Decimal("0.01"))
+        elif bucket == 6:
+            paid = (total_lrd * Decimal("0.60")).quantize(Decimal("0.01"))
+            status = StudentInvoice.Status.PARTIAL
+            balance = total_lrd - paid
+        elif bucket == 7:
+            paid = (total_lrd * Decimal("0.35")).quantize(Decimal("0.01"))
             status = StudentInvoice.Status.PARTIAL
             balance = total_lrd - paid
         else:
@@ -408,7 +427,9 @@ def _seed_invoices(year, period, fx, today):
                 PaymentReceipt.Method.CASH,
             )[index % 4]
             if bucket < 6:
-                paid_at = timezone.make_aware(datetime.combine(today - timedelta(days=index % 5), time(10, 0)))
+                paid_at = timezone.make_aware(
+                    datetime.combine(today - timedelta(days=index % 5), time(10, 0))
+                )
             elif index % 3 == 0:
                 paid_at = timezone.make_aware(
                     datetime.combine(today - timedelta(days=20 + (index % 5)), time(11, 0))
@@ -429,6 +450,7 @@ def _seed_invoices(year, period, fx, today):
                     fx_rate_lrd_per_usd=fx,
                     settled_amount_lrd=paid,
                     status=PaymentReceipt.Status.CONFIRMED,
+                    recorded_by=bursar,
                     paid_at=paid_at,
                 )
             )
@@ -439,18 +461,153 @@ def _seed_invoices(year, period, fx, today):
                     id=uuid4(),
                     student=student,
                     marking_period=period,
-                    status=(
-                        ExamClearance.Status.CLEARED
-                        if balance == 0
-                        else ExamClearance.Status.HOLD
-                    ),
+                    status=_clearance_status_for_amounts(paid, total_lrd, period, config),
                 )
             )
     StudentInvoice.objects.bulk_create(invoices, batch_size=BATCH)
     PaymentReceipt.objects.bulk_create(receipts, batch_size=BATCH)
     if clearances:
         ExamClearance.objects.bulk_create(clearances, ignore_conflicts=True, batch_size=BATCH)
-    return {"invoices": len(invoices), "receipts": len(receipts), "clearances": len(clearances)}
+
+    voided_created = _seed_voided_receipt(year, fx, today, bursar)
+    usd_created = _seed_usd_receipt(year, period, fx, today, bursar, config)
+    override_created = _seed_conditional_clearance_override(year, period, bursar)
+    return {
+        "invoices": len(invoices),
+        "receipts": len(receipts) + voided_created + usd_created,
+        "clearances": len(clearances) + override_created,
+    }
+
+
+def _seed_voided_receipt(year, fx, today, bursar):
+    if PaymentReceipt.objects.filter(reference_number="SEED-VOID-0001").exists():
+        return 0
+    target_invoice = (
+        StudentInvoice.objects.filter(
+            academic_year=year,
+            status=StudentInvoice.Status.PARTIAL,
+        )
+        .order_by("invoice_number")
+        .first()
+    )
+    if target_invoice is None:
+        return 0
+    void_amount = Decimal("15000.00")
+    receipt_number = f"RCP-{today.year}-VOID1"
+    if PaymentReceipt.objects.filter(receipt_number=receipt_number).exists():
+        receipt_number = f"RCP-{today.year}-V{PaymentReceipt.objects.count() + 1:04d}"
+    PaymentReceipt.objects.create(
+        receipt_number=receipt_number,
+        invoice=target_invoice,
+        method=PaymentReceipt.Method.LONESTAR_MTN_MOMO,
+        reference_number="SEED-VOID-0001",
+        tendered_currency=PaymentReceipt.Currency.LRD,
+        tendered_amount=void_amount,
+        fx_rate_lrd_per_usd=fx,
+        settled_amount_lrd=void_amount,
+        status=PaymentReceipt.Status.VOIDED,
+        notes="Seeded voided duplicate mobile money entry",
+        recorded_by=bursar,
+        void_reason="Duplicate MoMo reference entered in error",
+        voided_by=bursar,
+        voided_at=timezone.now() - timedelta(days=1),
+        paid_at=timezone.make_aware(datetime.combine(today - timedelta(days=3), time(14, 15))),
+    )
+    return 1
+
+
+def _seed_usd_receipt(year, period, fx, today, bursar, config):
+    if PaymentReceipt.objects.filter(reference_number="SEED-USD-0001").exists():
+        return 0
+    target_invoice = (
+        StudentInvoice.objects.select_related("student")
+        .filter(
+            academic_year=year,
+            status=StudentInvoice.Status.OPEN,
+        )
+        .order_by("invoice_number")
+        .first()
+    )
+    if target_invoice is None:
+        return 0
+    usd_amount = Decimal("250.00")
+    settled_lrd = (usd_amount * fx).quantize(Decimal("0.01"))
+    net_due = max(Decimal("0.00"), target_invoice.total_lrd - target_invoice.discount_lrd)
+    if settled_lrd >= net_due:
+        usd_amount = Decimal("100.00")
+        settled_lrd = (usd_amount * fx).quantize(Decimal("0.01"))
+
+    receipt_number = f"RCP-{today.year}-USD01"
+    if PaymentReceipt.objects.filter(receipt_number=receipt_number).exists():
+        receipt_number = f"RCP-{today.year}-U{PaymentReceipt.objects.count() + 1:04d}"
+    PaymentReceipt.objects.create(
+        receipt_number=receipt_number,
+        invoice=target_invoice,
+        method=PaymentReceipt.Method.BANK_DEPOSIT,
+        bank_name="LBDI Monrovia",
+        reference_number="SEED-USD-0001",
+        tendered_currency=PaymentReceipt.Currency.USD,
+        tendered_amount=usd_amount,
+        fx_rate_lrd_per_usd=fx,
+        settled_amount_lrd=settled_lrd,
+        status=PaymentReceipt.Status.CONFIRMED,
+        notes="Seeded USD-tendered tuition installment",
+        recorded_by=bursar,
+        paid_at=timezone.make_aware(datetime.combine(today - timedelta(days=2), time(9, 30))),
+    )
+    new_paid = target_invoice.paid_lrd + settled_lrd
+    new_balance = max(Decimal("0.00"), net_due - new_paid)
+    target_invoice.paid_lrd = new_paid
+    target_invoice.balance_lrd = new_balance
+    target_invoice.status = (
+        StudentInvoice.Status.PAID if new_balance == Decimal("0.00") else StudentInvoice.Status.PARTIAL
+    )
+    target_invoice.save(update_fields=["paid_lrd", "balance_lrd", "status", "updated_at"])
+    if period is not None:
+        recalculate_exam_clearance(
+            target_invoice.student,
+            academic_year=year,
+            marking_period=period,
+            config=config,
+        )
+    return 1
+
+
+def _seed_conditional_clearance_override(year, period, bursar):
+    if period is None:
+        return 0
+    if ExamClearance.objects.filter(
+        marking_period=period,
+        status=ExamClearance.Status.CONDITIONAL,
+    ).exists():
+        return 0
+    open_invoice = (
+        StudentInvoice.objects.select_related("student")
+        .filter(academic_year=year, status=StudentInvoice.Status.OPEN)
+        .order_by("-invoice_number")
+        .first()
+    )
+    if open_invoice is None:
+        return 0
+    clearance, _ = ExamClearance.objects.get_or_create(
+        student=open_invoice.student,
+        marking_period=period,
+        defaults={"status": ExamClearance.Status.CONDITIONAL},
+    )
+    clearance.status = ExamClearance.Status.CONDITIONAL
+    clearance.is_manual_override = True
+    clearance.override_reason = "Seeded payment plan agreement with Business Manager"
+    clearance.override_by = bursar
+    clearance.save(
+        update_fields=[
+            "status",
+            "is_manual_override",
+            "override_reason",
+            "override_by",
+            "updated_at",
+        ]
+    )
+    return 1
 
 
 def _seed_waec(year, pass_threshold):
@@ -511,416 +668,7 @@ def _seed_waec(year, pass_threshold):
     return len(rows)
 
 
-def _seed_applicants():
-    campus = Campus.objects.order_by("name").first()
-    grade = GradeLevel.objects.filter(name="Grade 1").first() or GradeLevel.objects.first()
-    if campus is None or grade is None:
-        return 0
-    specs = (
-        ("Musu Kollie", AdmissionApplicant.Stage.INQUIRY),
-        ("Joseph Paye", AdmissionApplicant.Stage.APPLICATION),
-        ("Faith Toe", AdmissionApplicant.Stage.PLACEMENT_TEST),
-        ("Daniel Freeman", AdmissionApplicant.Stage.ACCEPTED),
-        ("Helena Johnson", AdmissionApplicant.Stage.ACCEPTED),
-    )
-    created = 0
-    for name, stage in specs:
-        _, made = AdmissionApplicant.objects.get_or_create(
-            full_name=name,
-            target_campus=campus,
-            target_grade=grade,
-            defaults={
-                "date_of_birth": timezone.localdate().replace(year=2015),
-                "gender": AdmissionApplicant.Gender.FEMALE
-                if "a" in name.lower()
-                else AdmissionApplicant.Gender.MALE,
-                "guardian_name": f"Parent of {name.split()[0]}",
-                "guardian_phone": "+231770000001",
-                "stage": stage,
-                "previous_school": "Community School",
-            },
-        )
-        if made:
-            created += 1
-    return created
-
-
-def _seed_books():
-    campuses = list(Campus.objects.order_by("name"))
-    if not campuses:
-        return 0
-    specs = (
-        ("ENG-01", "Liberian English Reader", "Ministry of Education"),
-        ("MATH-01", "Junior High Mathematics", "WAEC Prep"),
-        ("SCI-01", "Integrated Science", "Science Desk"),
-        ("HIST-01", "History of Liberia", "Social Studies"),
-        ("LIT-01", "West African Literature", "English Dept"),
-        ("GEO-01", "Geography of West Africa", "Social Studies"),
-    )
-    created = 0
-    for campus in campuses:
-        for code, title, author in specs:
-            _, made = LibraryBook.objects.get_or_create(
-                campus=campus,
-                code=code,
-                defaults={
-                    "title": title,
-                    "author": author,
-                    "subject": author,
-                    "total_copies": 12,
-                    "available_copies": 10,
-                    "shelf_location": "A1",
-                },
-            )
-            if made:
-                created += 1
-    return created
-
-
-def _sample_pdf_bytes(title, subtitle):
-    safe_title = title.replace("(", "[").replace(")", "]")
-    safe_sub = subtitle.replace("(", "[").replace(")", "]")
-    stream = (
-        f"BT /F1 18 Tf 72 720 Td ({safe_title}) Tj "
-        f"0 -28 Td /F1 12 Tf ({safe_sub}) Tj ET"
-    ).encode("latin-1", errors="replace")
-    objs = [
-        b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
-        b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
-        (
-            b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
-            b"/Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n"
-        ),
-        (
-            f"4 0 obj\n<< /Length {len(stream)} >>\nstream\n".encode("ascii")
-            + stream
-            + b"\nendstream\nendobj\n"
-        ),
-        b"5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
-    ]
-    out = bytearray(b"%PDF-1.4\n")
-    offsets = []
-    for obj in objs:
-        offsets.append(len(out))
-        out.extend(obj)
-    xref_pos = len(out)
-    out.extend(f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode("ascii"))
-    for off in offsets:
-        out.extend(f"{off:010d} 00000 n \n".encode("ascii"))
-    out.extend(
-        f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode(
-            "ascii"
-        )
-    )
-    return bytes(out)
-
-
-def _seed_library_loans_and_materials(today):
-    librarian = User.objects.filter(
-        email="martha.williams@gojo.test",
-        app_scope=User.AppScope.DEMO,
-    ).first()
-    if librarian is not None:
-        profile = StaffProfile.objects.filter(user=librarian).first()
-        if profile is not None and profile.job_title != "Librarian":
-            profile.job_title = "Librarian"
-            profile.save(update_fields=["job_title", "updated_at"])
-
-    issuer = (
-        librarian
-        or User.objects.filter(
-            memberships__role=RoleMembership.Role.PRINCIPAL,
-            app_scope=User.AppScope.DEMO,
-        ).first()
-    )
-    if issuer is None:
-        return {"loans": 0, "materials": 0}
-
-    loans_created = 0
-    satta = Student.objects.select_related("campus").filter(student_code__endswith="-0000").first()
-    paynesville = Campus.objects.filter(code="paynesville").first()
-    sinkor = Campus.objects.filter(code="sinkor").first()
-
-    if satta is not None and paynesville is not None:
-        sci_book = LibraryBook.objects.filter(campus=satta.campus, code="SCI-01").first()
-        eng_book = LibraryBook.objects.filter(campus=satta.campus, code="ENG-01").first()
-        if sci_book is not None and not LibraryLoan.objects.filter(
-            book=sci_book,
-            borrower_student=satta,
-            status__in=(LibraryLoan.Status.ISSUED, LibraryLoan.Status.OVERDUE),
-        ).exists():
-            LibraryLoan.objects.create(
-                book=sci_book,
-                borrower_student=satta,
-                issued_by=issuer,
-                issued_at=timezone.now() - timedelta(days=4),
-                due_date=today + timedelta(days=10),
-                status=LibraryLoan.Status.ISSUED,
-                notes="Seeded semester science textbook loan",
-            )
-            if sci_book.available_copies > 0:
-                sci_book.available_copies -= 1
-                sci_book.save(update_fields=["available_copies", "updated_at"])
-            loans_created += 1
-
-        if eng_book is not None and not LibraryLoan.objects.filter(
-            book=eng_book,
-            borrower_student=satta,
-            status__in=(LibraryLoan.Status.ISSUED, LibraryLoan.Status.OVERDUE),
-        ).exists():
-            LibraryLoan.objects.create(
-                book=eng_book,
-                borrower_student=satta,
-                issued_by=issuer,
-                issued_at=timezone.now() - timedelta(days=21),
-                due_date=today - timedelta(days=5),
-                status=LibraryLoan.Status.OVERDUE,
-                notes="Seeded overdue textbook return reminder",
-            )
-            if eng_book.available_copies > 0:
-                eng_book.available_copies -= 1
-                eng_book.save(update_fields=["available_copies", "updated_at"])
-            loans_created += 1
-
-    if sinkor is not None:
-        sinkor_student = (
-            Student.objects.filter(campus=sinkor, status__in=ROSTER_STATUSES)
-            .order_by("student_code")
-            .first()
-        )
-        math_book = LibraryBook.objects.filter(campus=sinkor, code="MATH-01").first()
-        if (
-            sinkor_student is not None
-            and math_book is not None
-            and not LibraryLoan.objects.filter(
-                book=math_book,
-                borrower_student=sinkor_student,
-            ).exists()
-        ):
-            LibraryLoan.objects.create(
-                book=math_book,
-                borrower_student=sinkor_student,
-                issued_by=issuer,
-                issued_at=timezone.now() - timedelta(days=2),
-                due_date=today + timedelta(days=12),
-                status=LibraryLoan.Status.ISSUED,
-            )
-            if math_book.available_copies > 0:
-                math_book.available_copies -= 1
-                math_book.save(update_fields=["available_copies", "updated_at"])
-            loans_created += 1
-
-    materials_created = 0
-    grade_10 = GradeLevel.objects.filter(name="Grade 10").first()
-    grade_6 = GradeLevel.objects.filter(name="Grade 6").first()
-    sci_dept = Department.objects.filter(name="General Science").first()
-    math_subject = Subject.objects.filter(code="mathematics").first()
-    eng_subject = Subject.objects.filter(code="english-language").first()
-    phys_subject = Subject.objects.filter(code="physics").first()
-
-    material_specs = []
-    if phys_subject and grade_10 and sci_dept:
-        material_specs.append(
-            (
-                "Grade 10 General Science Physics Lab Guide",
-                phys_subject,
-                grade_10,
-                sci_dept,
-                "grade10-physics-lab-guide.pdf",
-            )
-        )
-    if eng_subject and grade_10:
-        material_specs.append(
-            (
-                "Grade 10 Core English Essay Guide",
-                eng_subject,
-                grade_10,
-                None,
-                "grade10-core-english-guide.pdf",
-            )
-        )
-    if math_subject and grade_6:
-        material_specs.append(
-            (
-                "Grade 6 Mathematics Revision Pack",
-                math_subject,
-                grade_6,
-                None,
-                "grade6-mathematics-revision.pdf",
-            )
-        )
-    if (
-        satta is not None
-        and satta.current_classroom is not None
-        and phys_subject is not None
-        and satta.current_classroom.grade_level_id != (grade_10.pk if grade_10 else None)
-    ):
-        satta_grade = satta.current_classroom.grade_level
-        satta_dept = satta.current_classroom.department
-        material_specs.append(
-            (
-                f"{satta_grade.name} Physics Practical Notes",
-                phys_subject,
-                satta_grade,
-                satta_dept,
-                f"{satta_grade.name.lower().replace(' ', '')}-physics-notes.pdf",
-            )
-        )
-
-    for title, subject, grade, dept, filename in material_specs:
-        if LibraryMaterial.objects.filter(title=title).exists():
-            continue
-        dept_label = dept.name if dept else "All Departments"
-        pdf_bytes = _sample_pdf_bytes(title, f"{subject.name} | {grade.name} | {dept_label}")
-        LibraryMaterial.objects.create(
-            title=title,
-            subject=subject,
-            grade_level=grade,
-            department=dept,
-            pdf_file=ContentFile(pdf_bytes, name=filename),
-            original_filename=filename,
-            file_size=len(pdf_bytes),
-            uploaded_by=issuer,
-        )
-        materials_created += 1
-
-    return {"loans": loans_created, "materials": materials_created}
-
-
-def _seed_transport_routes(year):
-    campuses = {c.name.lower(): c for c in Campus.objects.all()}
-    sinkor = next((c for name, c in campuses.items() if "sinkor" in name), None)
-    paynesville = next((c for name, c in campuses.items() if "paynesville" in name), None)
-    if sinkor is None:
-        sinkor = Campus.objects.order_by("name").first()
-    if sinkor is None:
-        return {"routes": 0, "assignments": 0}
-
-    specs = [
-        (
-            sinkor,
-            "RTE-SK-01",
-            "Sinkor–Tubman Blvd Express",
-            "LBR-BUS-104",
-            32,
-            "Moses Kollie",
-            "+231770412301",
-            "Comfort Toe",
-            "+231886412302",
-            [
-                ("ELWA Junction", time(6, 45), time(15, 45)),
-                ("Airfield Shortcut", time(7, 0), time(15, 30)),
-                ("Sinkor 12th Street", time(7, 15), time(15, 15)),
-                ("Gojo Sinkor Campus", time(7, 30), time(15, 0)),
-            ],
-        ),
-    ]
-    if paynesville is not None and paynesville.pk != sinkor.pk:
-        specs.append(
-            (
-                paynesville,
-                "RTE-PV-01",
-                "Paynesville–Red Light Shuttle",
-                "LBR-BUS-208",
-                28,
-                "Samuel Flomo",
-                "+231770523401",
-                "Grace Tarnue",
-                "+231886523402",
-                [
-                    ("Red Light Market", time(6, 40), time(15, 50)),
-                    ("Duport Road Junction", time(6, 55), time(15, 35)),
-                    ("SKD Boulevard", time(7, 10), time(15, 20)),
-                    ("Gojo Paynesville Campus", time(7, 25), time(15, 0)),
-                ],
-            )
-        )
-
-    routes_created = 0
-    assignments_created = 0
-    routes_by_campus = {}
-    for (
-        campus,
-        code,
-        name,
-        plate,
-        capacity,
-        driver_name,
-        driver_phone,
-        conductor_name,
-        conductor_phone,
-        stop_specs,
-    ) in specs:
-        route, made = BusRoute.objects.get_or_create(
-            campus=campus,
-            code=code,
-            defaults={
-                "name": name,
-                "vehicle_plate": plate,
-                "seat_capacity": capacity,
-                "driver_name": driver_name,
-                "driver_phone": driver_phone,
-                "conductor_name": conductor_name,
-                "conductor_phone": conductor_phone,
-                "is_active": True,
-            },
-        )
-        if made:
-            routes_created += 1
-        stops = []
-        for idx, (stop_name, pickup_t, dropoff_t) in enumerate(stop_specs, start=1):
-            stop, _ = BusStop.objects.get_or_create(
-                route=route,
-                order=idx,
-                defaults={
-                    "stop_name": stop_name,
-                    "pickup_time": pickup_t,
-                    "dropoff_time": dropoff_t,
-                },
-            )
-            stops.append(stop)
-        routes_by_campus[campus.pk] = (route, stops)
-
-    # Prioritize portal-linked students so Student and Parent portals immediately show assignments.
-    priority_ids = set(
-        StudentGuardianLink.objects.filter(guardian__user__isnull=False).values_list(
-            "student_id", flat=True
-        )
-    )
-    priority_ids.update(
-        Student.objects.filter(user__isnull=False).values_list("id", flat=True)
-    )
-
-    for campus_id, (route, stops) in routes_by_campus.items():
-        boarding_stops = stops[:-1] or stops
-        campus_students = list(
-            Student.objects.filter(campus_id=campus_id, status__in=ROSTER_STATUSES)
-            .order_by("student_code")
-        )
-        ordered = sorted(
-            campus_students,
-            key=lambda s: (0 if s.pk in priority_ids else 1, s.student_code),
-        )[:4]
-        for idx, student in enumerate(ordered):
-            if StudentBusAssignment.objects.filter(
-                student=student, academic_year=year
-            ).exists():
-                continue
-            stop = boarding_stops[idx % len(boarding_stops)]
-            StudentBusAssignment.objects.create(
-                student=student,
-                route=route,
-                stop=stop,
-                academic_year=year,
-            )
-            assignments_created += 1
-
-    return {"routes": routes_created, "assignments": assignments_created}
-
-
 def _seed_audit():
-    if write_audit_event.__module__:
-        pass
     actor = User.objects.filter(
         memberships__role=RoleMembership.Role.BUSINESS_MANAGER,
         app_scope=User.AppScope.DEMO,
@@ -972,146 +720,3 @@ def _seed_audit():
         )
         created += 1
     return created
-
-
-def _seed_communications():
-    principal = User.objects.filter(
-        memberships__role=RoleMembership.Role.PRINCIPAL,
-        app_scope=User.AppScope.DEMO,
-    ).first()
-    bursar = User.objects.filter(
-        memberships__role=RoleMembership.Role.BUSINESS_MANAGER,
-        app_scope=User.AppScope.DEMO,
-    ).first()
-
-    wallet, wallet_created = SmsWallet.objects.get_or_create(
-        singleton=True,
-        defaults={
-            "balance_lrd": Decimal("28450.00"),
-            "unit_cost_lrd": Decimal("15.00"),
-            "sender_id": sms_sender_id(),
-        },
-    )
-    if wallet_created:
-        SmsWalletTransaction.objects.create(
-            wallet=wallet,
-            transaction_type=SmsWalletTransaction.TransactionType.TOPUP,
-            amount_lrd=Decimal("28450.00"),
-            balance_after_lrd=Decimal("28450.00"),
-            payment_method=SmsWalletTransaction.PaymentMethod.LONESTAR_MTN_MOMO,
-            reference="MOMO-SEED-28450",
-            note="Opening Gojo Institute Parent SMS Wallet balance",
-            created_by=bursar or principal,
-        )
-
-    announcements_created = 0
-    if not Announcement.objects.exists():
-        now = timezone.now()
-        senior_high = Division.objects.filter(code="senior-high").first()
-        sinkor = Campus.objects.filter(code="sinkor").first()
-        specs = [
-            {
-                "title": "Period 2 Report Card Issuance & PTA Forum",
-                "body": (
-                    "Dear Parents, Period 2 report cards will be distributed this Friday "
-                    "from 9:00 AM to 1:00 PM at the Sinkor campus auditorium."
-                ),
-                "audience_type": Announcement.AudienceType.PARENTS_ONLY,
-                "channels": [Announcement.Channel.IN_APP, Announcement.Channel.EMAIL, Announcement.Channel.SMS],
-                "status": Announcement.Status.PUBLISHED,
-                "published_at": now - timedelta(days=2),
-            },
-            {
-                "title": "Grade 9 & 12 WAEC Registration Clearance Deadline",
-                "body": (
-                    "All WAEC and WASSCE candidates must settle exam registration fees "
-                    "with the Business Manager desk before Friday afternoon."
-                ),
-                "audience_type": Announcement.AudienceType.WAEC_CANDIDATES,
-                "channels": [Announcement.Channel.IN_APP, Announcement.Channel.SMS],
-                "status": Announcement.Status.DRAFT,
-                "published_at": None,
-            },
-            {
-                "title": "Senior High Mid-Term Science Lab Schedule",
-                "body": (
-                    "Senior High science practicals run Monday through Wednesday after "
-                    "fourth period in the Sinkor laboratory."
-                ),
-                "audience_type": Announcement.AudienceType.DIVISION if senior_high else Announcement.AudienceType.ALL_CAMPUS,
-                "target_division": senior_high,
-                "channels": [Announcement.Channel.IN_APP],
-                "status": Announcement.Status.PUBLISHED,
-                "published_at": now - timedelta(days=5),
-            },
-            {
-                "title": "Sinkor Campus Saturday Gate Maintenance",
-                "body": (
-                    "Main Tubman Blvd gate maintenance begins Saturday at 8:00 AM. "
-                    "Weekend study hall students should enter through the annex gate."
-                ),
-                "audience_type": Announcement.AudienceType.CAMPUS if sinkor else Announcement.AudienceType.ALL_CAMPUS,
-                "target_campus": sinkor,
-                "channels": [Announcement.Channel.IN_APP, Announcement.Channel.EMAIL],
-                "status": Announcement.Status.SCHEDULED,
-                "scheduled_for": now + timedelta(days=3),
-                "published_at": None,
-            },
-        ]
-        for spec in specs:
-            Announcement.objects.create(
-                **spec,
-                created_by=principal,
-                published_by=principal if spec["status"] == Announcement.Status.PUBLISHED else None,
-            )
-            announcements_created += 1
-
-    inquiries_created = 0
-    if not ParentInquiry.objects.exists():
-        guardians = list(GuardianProfile.objects.order_by("full_name")[:3])
-        for idx, guardian in enumerate(guardians):
-            link = StudentGuardianLink.objects.filter(guardian=guardian).select_related("student").first()
-            student = link.student if link else None
-            if idx == 0:
-                ParentInquiry.objects.create(
-                    guardian=guardian,
-                    student=student,
-                    category=ParentInquiry.Category.BILLING,
-                    subject="Period 2 Tuition Receipt Confirmation",
-                    body="Good morning, I paid via Lonestar MTN MoMo yesterday and want to confirm exam clearance is updated.",
-                    status=ParentInquiry.Status.OPEN,
-                    is_unread_by_staff=True,
-                )
-            elif idx == 1:
-                ParentInquiry.objects.create(
-                    guardian=guardian,
-                    student=student,
-                    category=ParentInquiry.Category.TRANSPORT,
-                    subject="Sinkor Bus Route Morning Pickup Time",
-                    body="Could you confirm the Congo Town junction pickup window for next week?",
-                    status=ParentInquiry.Status.OPEN,
-                    is_unread_by_staff=True,
-                )
-            else:
-                inq = ParentInquiry.objects.create(
-                    guardian=guardian,
-                    student=student,
-                    category=ParentInquiry.Category.ACADEMICS,
-                    subject="WAEC Mock Exam Study Guide",
-                    body="Will Grade 12 candidates receive printed past-paper booklets before mock week?",
-                    status=ParentInquiry.Status.IN_PROGRESS,
-                    is_unread_by_staff=False,
-                )
-                ParentInquiryReply.objects.create(
-                    inquiry=inq,
-                    author=principal,
-                    author_role="principal",
-                    body="Yes, PDF past-paper packs are already posted in Library & Books and printed copies will be issued Monday.",
-                )
-            inquiries_created += 1
-
-    return {
-        "wallet_created": wallet_created,
-        "announcements": announcements_created,
-        "inquiries": inquiries_created,
-    }
