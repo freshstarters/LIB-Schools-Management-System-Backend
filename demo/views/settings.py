@@ -19,6 +19,7 @@ from core.helpers.permissions import (
     VP_STUDENT_AFFAIRS,
     HasSchoolRole,
 )
+from core.integrations.ai_adapter import ai_configured, ai_provider
 from core.integrations.email_adapter import email_configured
 from core.integrations.sms_adapter import sms_configured, sms_provider, sms_sender_id
 from core.integrations.whatsapp_adapter import default_whatsapp_template, whatsapp_configured
@@ -206,7 +207,7 @@ class IntegrationStatusView(_SchoolView):
 
 def integration_status():
     sender = sms_sender_id()
-    provider = _text("AI_PROVIDER")
+    provider = ai_provider()
     return {
         "email_smtp": {"status": _flag(email_configured())},
         "sms": {
@@ -224,7 +225,7 @@ def integration_status():
             )
         },
         "ai": {
-            "status": _flag(provider and _text("AI_API_KEY") and _text("AI_MODEL")),
+            "status": _flag(ai_configured()),
             "provider": provider or None,
         },
         "mobile_money": [

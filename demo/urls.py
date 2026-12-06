@@ -13,6 +13,7 @@ from demo.views.classes import (
     TimetableListView,
     UncoveredTimetableView,
 )
+from demo.views.ai import AiAssistView
 from demo.views.admissions import (
     AdmissionDetailView,
     AdmissionEnrollView,
@@ -154,6 +155,7 @@ from core.views.onboarding import (
 
 urlpatterns = [
     path("dashboard/", DashboardView.as_view(), name="demo-dashboard"),
+    path("ai/assist/", AiAssistView.as_view(), name="demo-ai-assist"),
     path("search/", SearchView.as_view(), name="demo-search"),
     path("settings/", SettingsView.as_view(), name="demo-settings"),
     path("campuses/", CampusListView.as_view(), name="demo-campuses"),
