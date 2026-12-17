@@ -78,6 +78,7 @@ from demo.views.reports import (
     ClassGradeSheetCsvView,
     ClassGradeSheetPdfView,
     ReportExportJobDetailView,
+    ReportExportJobListView,
     StudentReportCardPdfView,
     StudentTranscriptPdfView,
 )
@@ -326,6 +327,11 @@ urlpatterns = [
         "reports/class/<uuid:classroom_id>/bulk-report-cards/",
         BulkClassReportCardsView.as_view(),
         name="demo-bulk-report-cards",
+    ),
+    path(
+        "reports/jobs/",
+        ReportExportJobListView.as_view(),
+        name="demo-report-job-list",
     ),
     path(
         "reports/jobs/<uuid:job_id>/",

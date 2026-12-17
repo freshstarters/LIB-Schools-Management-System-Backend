@@ -112,7 +112,18 @@ class BulkClassReportCardsView(_ReportsView):
         return run_idempotent(self, request, produce)
 
 
+class ReportExportJobListView(_ReportsView):
+    read_roles = BULK_WRITE_ROLES
+
+    def get(self, request):
+        return Response(
+            reports.list_report_jobs(request.query_params, request.memberships)
+        )
+
+
 class ReportExportJobDetailView(_ReportsView):
+    read_roles = BULK_WRITE_ROLES
+
     def get(self, request, job_id):
         return Response(
             reports.get_report_job_status(job_id, request.memberships)

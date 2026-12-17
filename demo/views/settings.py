@@ -281,13 +281,18 @@ def _campus(campus_id):
     return campus
 
 
+def _active_period_id():
+    return SchoolConfig.objects.values_list("active_marking_period_id", flat=True).first()
+
+
 def _year_rows():
+    active_id = _active_period_id()
     years = AcademicYear.objects.prefetch_related("marking_periods")
-    return [year_payload(year, list(year.marking_periods.all())) for year in years]
+    return [year_payload(year, list(year.marking_periods.all()), active_id) for year in years]
 
 
 def _one_year(year):
-    return year_payload(year, list(year.marking_periods.all()))
+    return year_payload(year, list(year.marking_periods.all()), _active_period_id())
 
 
 def _year(year_id):
