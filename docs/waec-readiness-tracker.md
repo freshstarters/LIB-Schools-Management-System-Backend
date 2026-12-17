@@ -35,7 +35,7 @@ Readiness (`ready`, `fee_pending`, `at_risk`) is recalculated automatically when
 
 `WaecCandidate` is unique per `(student, academic_year)`, allowing a student who sits LJHSCE in Grade 9 to retain that historical record when later registered for WASSCE in Grade 12.
 
-- `GET /api/demo/v1/waec/candidates/` filters by `academic_year_id` (defaulting to the current school year), `campus_id`, `exam_level` (`ljhsce_g9` or `wassce_g12`), `readiness` (`ready`, `fee_pending`, `at_risk`, or `attention` for `fee_pending` + `at_risk`), `exam_fee_status`, and `search` (name, student code, or WAEC candidate number).
+- `GET /api/demo/v1/waec/candidates/` supports server-side pagination (`?page=&page_size=`, 50 rows per page in the tracker) and filters by `academic_year_id` (defaulting to the current school year), `campus_id`, `exam_level` (`ljhsce_g9` or `wassce_g12`), `readiness` (`ready`, `fee_pending`, `at_risk`, or `attention` for `fee_pending` + `at_risk`), `exam_fee_status`, and `q` / `search` (name, student code, or WAEC candidate number).
 - Active-year queries hide withdrawn students without deleting historical rows.
 - `POST /api/demo/v1/waec/candidates/sync/` (idempotent) registers missing active-roster Grade 9 and Grade 12 students for the current academic year, pre-populating `registered_subjects` from classroom `ClassSubjectAssignment` records and seeding initial `exam_fee_status` from current-year `StudentInvoice` status.
 - `PATCH /api/demo/v1/waec/candidates/<id>/` enforces field-level role rules, recomputes `readiness_status`, and writes an `AuditEvent` with before/after snapshots.

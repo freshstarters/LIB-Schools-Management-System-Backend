@@ -68,3 +68,5 @@ python manage.py backfill_demo_students
 ```
 
 That command is idempotent on `Student.user`. It restores each campus’s seeded `grades_served` (Gardnersville stays Nursery/ABC/K1/K2; Sinkor and Paynesville stay Grades 1–12), creates the seeded classroom pattern for those grades, removes out-of-scope rooms, assigns campus-matched homeroom teachers, and creates or reassigns Student rows with age-appropriate dates of birth.
+
+`seed_gojo_demo` also generates lightweight deterministic PNG profile avatars for seeded demo `User` (`avatar_url`) and `Student` (`photo_url`) records, served via `MEDIA_URL` in `DEBUG` mode and rendered in circular (`rounded-full`) frames across the shell, student directory, and `StudentInspectorDrawer`. `StudentInspectorDrawer` also includes a Report Card scope picker (`Annual`, `Semester 1`, `Semester 2`, `Period`) alongside the Senior High Official Transcript download.
