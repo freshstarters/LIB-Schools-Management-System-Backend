@@ -249,7 +249,7 @@ def campus_payload(campus, grades, counts):
     }
 
 
-def period_payload(period):
+def period_payload(period, active_period_id=None):
     return {
         "id": str(period.pk),
         "code": period.code,
@@ -258,16 +258,22 @@ def period_payload(period):
         "start_date": period.start_date,
         "end_date": period.end_date,
         "is_locked": period.is_locked,
+        "is_active": bool(active_period_id and period.pk == active_period_id),
     }
 
 
-def year_payload(year, periods):
+def year_payload(year, periods, active_period_id=None):
     ordered = sorted(periods, key=lambda period: PERIOD_ORDER.index(period.code))
+    year_active = next(
+        (str(period.pk) for period in ordered if active_period_id and period.pk == active_period_id),
+        None,
+    )
     return {
         "id": str(year.pk),
         "label": year.label,
         "is_current": year.is_current,
-        "marking_periods": [period_payload(period) for period in ordered],
+        "active_marking_period_id": year_active,
+        "marking_periods": [period_payload(period, active_period_id) for period in ordered],
         "updated_at": year.updated_at,
     }
 

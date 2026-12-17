@@ -530,6 +530,14 @@ def preview_promotions(query_params, memberships):
             }
         )
 
+    status_filter = (query_params.get("status") or "all").strip().lower()
+    if status_filter not in {"all", "pending", "decided"}:
+        _invalid("status", "Status filter must be all, pending, or decided.")
+    if status_filter == "pending":
+        rows = [item for item in rows if not item["already_decided"]]
+    elif status_filter == "decided":
+        rows = [item for item in rows if item["already_decided"]]
+
     search = (query_params.get("q") or "").strip().lower()
     if search:
         rows = [

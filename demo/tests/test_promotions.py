@@ -340,3 +340,83 @@ class PromotionWorkflowTests(TestCase):
                 **_auth(user, role),
             )
             self.assertEqual(res.status_code, 403)
+
+    def test_preview_pagination_search_and_status_filter(self):
+        self._make_student("PROMO-01", "Alice Doe", self.room_7a, "84.00", "85.00", "83.00")
+        self._make_student("PROMO-02", "Bob Doe", self.room_7a, "67.00", "70.00", "68.00")
+        self._make_student("PROMO-03", "Charles Doe", self.room_7a, "55.00", "55.00", "55.00")
+        s_g12 = self._make_student("PROMO-04", "Martha Doe", self.room_12, "88.00", "88.00", "88.00")
+
+        url = (
+            f"{PREVIEW_URL}?from_year={self.from_year.pk}&to_year={self.to_year.pk}"
+            f"&page=1&page_size=2"
+        )
+        page1 = self.client.get(url, **_auth(self.principal, RoleMembership.Role.PRINCIPAL))
+        self.assertEqual(page1.status_code, 200)
+        body1 = page1.json()
+        self.assertEqual(body1["pagination"], {"page": 1, "page_size": 2, "total": 4, "total_pages": 2})
+        self.assertEqual(len(body1["rows"]), 2)
+
+        page2 = self.client.get(
+            f"{PREVIEW_URL}?from_year={self.from_year.pk}&to_year={self.to_year.pk}&page=2&page_size=2",
+            **_auth(self.principal, RoleMembership.Role.PRINCIPAL),
+        )
+        self.assertEqual(page2.status_code, 200)
+        body2 = page2.json()
+        self.assertEqual(len(body2["rows"]), 2)
+        self.assertNotEqual(
+            {r["student_id"] for r in body1["rows"]},
+            {r["student_id"] for r in body2["rows"]},
+        )
+
+        # Clamped page beyond total_pages returns last page
+        clamped = self.client.get(
+            f"{PREVIEW_URL}?from_year={self.from_year.pk}&to_year={self.to_year.pk}&page=99&page_size=2",
+            **_auth(self.principal, RoleMembership.Role.PRINCIPAL),
+        )
+        self.assertEqual(clamped.status_code, 200)
+        self.assertEqual(clamped.json()["pagination"]["page"], 2)
+
+        # Search by student name
+        searched = self.client.get(
+            f"{PREVIEW_URL}?from_year={self.from_year.pk}&to_year={self.to_year.pk}&q=Martha&page=1&page_size=50",
+            **_auth(self.principal, RoleMembership.Role.PRINCIPAL),
+        )
+        self.assertEqual(searched.status_code, 200)
+        self.assertEqual(searched.json()["pagination"]["total"], 1)
+        self.assertEqual(searched.json()["rows"][0]["student_id"], str(s_g12.pk))
+
+        # Execute one student and verify status=pending vs status=decided
+        self.client.post(
+            EXECUTE_URL,
+            data={
+                "from_academic_year_id": str(self.from_year.pk),
+                "to_academic_year_id": str(self.to_year.pk),
+                "decisions": [
+                    {
+                        "student_id": str(s_g12.pk),
+                        "final_outcome": "graduated",
+                        "to_classroom_id": None,
+                        "override_reason": "",
+                    }
+                ],
+            },
+            content_type="application/json",
+            **_auth(self.principal, RoleMembership.Role.PRINCIPAL, key=str(uuid.uuid4())),
+        )
+        pending = self.client.get(
+            f"{PREVIEW_URL}?from_year={self.from_year.pk}&to_year={self.to_year.pk}&status=pending&page=1&page_size=50",
+            **_auth(self.principal, RoleMembership.Role.PRINCIPAL),
+        )
+        self.assertEqual(pending.status_code, 200)
+        self.assertEqual(pending.json()["pagination"]["total"], 3)
+        self.assertTrue(all(not r["already_decided"] for r in pending.json()["rows"]))
+
+        decided = self.client.get(
+            f"{PREVIEW_URL}?from_year={self.from_year.pk}&to_year={self.to_year.pk}&status=decided&page=1&page_size=50",
+            **_auth(self.principal, RoleMembership.Role.PRINCIPAL),
+        )
+        self.assertEqual(decided.status_code, 200)
+        self.assertEqual(decided.json()["pagination"]["total"], 1)
+        self.assertEqual(decided.json()["rows"][0]["student_id"], str(s_g12.pk))
+        self.assertTrue(decided.json()["rows"][0]["already_decided"])

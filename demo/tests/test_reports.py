@@ -337,3 +337,18 @@ class ReportsAndMatrixTests(TestCase):
             names = zf.namelist()
             self.assertIn("manifest.csv", names)
             self.assertTrue(any(n.endswith(".pdf") for n in names))
+
+        jobs_list = self.client.get(
+            f"{REPORTS}jobs/?classroom_id={self.classroom_g6.pk}",
+            **_auth(self.principal, "principal"),
+        )
+        self.assertEqual(jobs_list.status_code, 200)
+        self.assertEqual(len(jobs_list.json()), 1)
+        self.assertEqual(jobs_list.json()[0]["id"], job_id)
+        self.assertEqual(jobs_list.json()[0]["status"], "completed")
+
+        parent_denied = self.client.get(
+            f"{REPORTS}jobs/",
+            **_auth(self.parent_user, "parent"),
+        )
+        self.assertEqual(parent_denied.status_code, 403)

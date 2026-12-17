@@ -466,3 +466,48 @@ class WaecTrackerTests(TestCase):
         sync_fee_status(self.g9_student, WaecCandidate.FeeStatus.PAID, academic_year=self.year, actor=self.principal)
         cand_g9.refresh_from_db()
         self.assertEqual(cand_g9.readiness_status, WaecCandidate.Readiness.READY)
+
+    def test_waec_pagination_and_q_search(self):
+        WaecCandidate.objects.create(
+            student=self.g12_student,
+            academic_year=self.year,
+            exam_level=WaecCandidate.ExamLevel.WASSCE_G12,
+            candidate_number="WASSCE-26-101",
+            mock_avg=Decimal("82.0"),
+            documents_complete=True,
+            lab_practical_complete=True,
+            exam_fee_status=WaecCandidate.FeeStatus.PAID,
+        )
+        WaecCandidate.objects.create(
+            student=self.g9_student,
+            academic_year=self.year,
+            exam_level=WaecCandidate.ExamLevel.LJHSCE_G9,
+            candidate_number="LJHSCE-26-102",
+            mock_avg=Decimal("78.0"),
+            documents_complete=True,
+            exam_fee_status=WaecCandidate.FeeStatus.UNPAID,
+        )
+
+        p1 = self.client.get(
+            f"{WAEC_LIST}?page=1&page_size=1",
+            **_auth(self.principal, "principal"),
+        )
+        self.assertEqual(p1.status_code, 200)
+        self.assertEqual(p1.json()["pagination"], {"page": 1, "page_size": 1, "total": 2, "total_pages": 2})
+        self.assertEqual(len(p1.json()["candidates"]), 1)
+
+        p2 = self.client.get(
+            f"{WAEC_LIST}?page=2&page_size=1",
+            **_auth(self.principal, "principal"),
+        )
+        self.assertEqual(p2.status_code, 200)
+        self.assertEqual(p2.json()["pagination"]["page"], 2)
+        self.assertNotEqual(p1.json()["candidates"][0]["id"], p2.json()["candidates"][0]["id"])
+
+        by_q = self.client.get(
+            f"{WAEC_LIST}?q=LJHSCE-26-102&page=1&page_size=50",
+            **_auth(self.principal, "principal"),
+        )
+        self.assertEqual(by_q.status_code, 200)
+        self.assertEqual(by_q.json()["pagination"]["total"], 1)
+        self.assertEqual(by_q.json()["candidates"][0]["candidate_number"], "LJHSCE-26-102")

@@ -408,7 +408,7 @@ def list_candidates(params, memberships, actor):
             _invalid("exam_fee_status", "Choose paid, partial, or unpaid.")
         filtered_qs = filtered_qs.filter(exam_fee_status=fee_status)
 
-    search = (params.get("search") or "").strip()
+    search = (params.get("q") or params.get("search") or "").strip()
     if search:
         filtered_qs = filtered_qs.filter(
             Q(student__full_name__icontains=search)
@@ -422,8 +422,8 @@ def list_candidates(params, memberships, actor):
         )
         del Prefetch_students
 
-    rows = list(filtered_qs.order_by("exam_level", "student__full_name", "candidate_number"))
-    total_filtered = len(rows)
+    ordered_qs = filtered_qs.order_by("exam_level", "student__full_name", "candidate_number")
+    total_filtered = ordered_qs.count()
     raw_page = (params.get("page") or "").strip() if isinstance(params.get("page"), str) else params.get("page")
     raw_size = (params.get("page_size") or "").strip() if isinstance(params.get("page_size"), str) else params.get("page_size")
     if raw_page not in (None, ""):
@@ -438,12 +438,12 @@ def list_candidates(params, memberships, actor):
         total_pages = max(1, (total_filtered + page_size - 1) // page_size)
         page = min(page, total_pages)
         start = (page - 1) * page_size
-        page_rows = rows[start : start + page_size]
+        page_rows = list(ordered_qs[start : start + page_size])
     else:
         page = 1
         page_size = max(1, total_filtered)
         total_pages = 1
-        page_rows = rows
+        page_rows = list(ordered_qs)
 
     student_ids = [row.student_id for row in page_rows]
     gradebook_map = _gradebook_averages(student_ids, year.pk, roles)

@@ -61,6 +61,13 @@ class SchoolSettingsTests(TestCase):
         self.assertEqual(body["lrd_per_usd"], "192.00")
         period = MarkingPeriod.objects.get(pk=body["active_marking_period_id"])
         self.assertEqual(period.code, "P2")
+        teacher_years = self.client.get(YEARS, **self._auth(self.teacher, "teacher"))
+        self.assertEqual(teacher_years.status_code, 200)
+        current_year = next(row for row in teacher_years.json() if row["is_current"])
+        self.assertEqual(current_year["active_marking_period_id"], str(period.pk))
+        active_flags = {row["id"]: row["is_active"] for row in current_year["marking_periods"]}
+        self.assertTrue(active_flags[str(period.pk)])
+        self.assertEqual(sum(1 for flag in active_flags.values() if flag), 1)
         campuses = self.client.get(CAMPUSES, **self._auth(self.principal, "principal")).json()
         names = {row["name"] for row in campuses}
         self.assertEqual(

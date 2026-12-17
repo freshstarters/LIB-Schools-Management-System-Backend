@@ -319,6 +319,18 @@ class SeedGojoDemoTests(TestCase):
             ai_status = ai_status_payload(list(principal.memberships.all()))
             self.assertFalse(ai_status["configured"])
 
+        # Seeded demo users and students receive deterministic PNG avatars.
+        self.assertEqual(
+            User.objects.filter(app_scope=User.AppScope.DEMO, avatar="").count(),
+            0,
+        )
+        self.assertEqual(Student.objects.filter(photo="").count(), 0)
+        self.assertTrue(principal.avatar.name.endswith(".png"))
+        with override_settings(DEBUG=True, MEDIA_ROOT=media_tmp):
+            from core.integrations.storage import media_storage
+
+            self.assertTrue(media_storage().exists(principal.avatar.name))
+
         # Snapshot counts to verify re-run idempotency.
         counts_before = {
             "applicants": AdmissionApplicant.objects.count(),

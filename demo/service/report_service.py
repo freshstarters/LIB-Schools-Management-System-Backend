@@ -1139,3 +1139,40 @@ def get_report_job_status(job_id, memberships):
         raise NotFound()
     _assert_bulk_access(job.classroom, memberships)
     return _job_payload(job)
+
+
+def list_report_jobs(query_params, memberships):
+    """Return recent bulk report export jobs visible to the signed-in staff member."""
+    roles = _roles(memberships)
+    qs = ReportExportJob.objects.select_related(
+        "classroom__campus",
+        "classroom__academic_year",
+        "classroom__grade_level",
+        "classroom__department",
+    ).order_by("-created_at")
+
+    if _is_office(roles):
+        campus_ids = {row.campus_id for row in memberships if row.role in STAFF_REPORT_ROLES and row.campus_id}
+        has_global_office = any(
+            row.role in STAFF_REPORT_ROLES and row.campus_id is None for row in memberships
+        )
+        if not has_global_office and campus_ids:
+            qs = qs.filter(classroom__campus_id__in=campus_ids)
+    elif TEACHER in roles:
+        user_ids = {row.user_id for row in memberships if row.role == TEACHER}
+        qs = qs.filter(classroom__homeroom_teacher_id__in=user_ids)
+    else:
+        raise PermissionDenied()
+
+    classroom_id = (query_params.get("classroom_id") or "").strip()
+    if classroom_id:
+        parsed_classroom = _parse_uuid(classroom_id, "classroom_id")
+        qs = qs.filter(classroom_id=parsed_classroom)
+
+    raw_limit = (query_params.get("limit") or "").strip()
+    try:
+        limit = min(25, max(1, int(raw_limit or 10)))
+    except (TypeError, ValueError):
+        limit = 10
+
+    return [_job_payload(job) for job in qs[:limit]]
