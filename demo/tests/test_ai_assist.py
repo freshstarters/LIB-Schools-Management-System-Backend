@@ -304,3 +304,40 @@ class AiAssistTests(TestCase):
             **self._auth(self.principal, "principal"),
         )
         self.assertEqual(bad.status_code, 400)
+
+    @override_settings(AI_PROVIDER="gemini", AI_API_KEY="gem-key", AI_MODEL="gemini-2.5-flash")
+    @patch("demo.service.ai_context_service.generate_completion")
+    def test_gojo_context_includes_leadership_domains_and_pane(self, mock_gen):
+        status_resp = self.client.get(AI_ASSIST_URL, **self._auth(self.principal, "principal"))
+        self.assertEqual(status_resp.status_code, 200)
+        self.assertEqual(status_resp.json()["assistant_name"], "Gojo")
+
+        mock_gen.return_value = AiCompletionResult(
+            text="The Principal is Dr. Kollie.",
+            provider="gemini",
+            model="gemini-2.5-flash",
+            input_tokens=40,
+            output_tokens=10,
+            total_tokens=50,
+            latency_ms=120,
+        )
+        resp = self.client.post(
+            AI_ASSIST_URL,
+            data=json.dumps(
+                {
+                    "action_type": "custom_query",
+                    "prompt": "Who is the principal?",
+                    "pane": "fees",
+                }
+            ),
+            content_type="application/json",
+            **self._auth(self.principal, "principal"),
+        )
+        self.assertEqual(resp.status_code, 200, resp.content)
+        system_prompt = mock_gen.call_args.kwargs["system_prompt"]
+        self.assertIn("Dr. Kollie", system_prompt)
+        self.assertIn("school_leadership", system_prompt)
+        self.assertIn("library_summary", system_prompt)
+        self.assertIn("transport_summary", system_prompt)
+        self.assertIn("communications_summary", system_prompt)
+        self.assertIn('"active_pane":"fees"', system_prompt)

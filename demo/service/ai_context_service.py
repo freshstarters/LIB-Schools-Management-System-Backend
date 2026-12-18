@@ -27,13 +27,25 @@ from core.integrations.ai_adapter import (
     generate_completion,
 )
 from core.integrations.sms_adapter import sms_segment_count
+from core.models import RoleMembership
 from core.service.audit_service import write_audit_event
 from demo.models import (
     AdmissionApplicant,
+    Announcement,
     AttendanceRecord,
+    BusRoute,
+    Campus,
+    Division,
     ExamClearance,
+    LibraryBook,
+    LibraryLoan,
+    LibraryMaterial,
+    ParentInquiry,
     SchoolConfig,
+    SmsWallet,
+    StaffProfile,
     Student,
+    StudentBusAssignment,
     StudentInvoice,
     TermSummary,
     WaecCandidate,
@@ -108,12 +120,13 @@ def allowed_actions_for_roles(memberships):
 
 
 def ai_status_payload(memberships):
-    """Return non-sensitive AI configuration and role capability metadata."""
+    """Return non-sensitive Gojo AI configuration and role capability metadata."""
     role = primary_ai_role(memberships)
     if not role:
-        raise PermissionDenied("You do not have permission to use AI Assist.")
+        raise PermissionDenied("You do not have permission to use Gojo.")
     configured = ai_configured()
     return {
+        "assistant_name": "Gojo",
         "configured": configured,
         "provider": ai_provider() or None,
         "model": ai_model() if configured else None,
@@ -286,11 +299,150 @@ def _finance_summary(student_qs, config):
     }
 
 
-def build_role_scoped_context(memberships):
+def _school_leadership():
+    leadership_roles = (
+        StaffProfile.Role.PRINCIPAL,
+        StaffProfile.Role.VICE_PRINCIPAL_INSTRUCTION,
+        StaffProfile.Role.VICE_PRINCIPAL_STUDENT_AFFAIRS,
+        StaffProfile.Role.VICE_PRINCIPAL_ADMINISTRATION,
+        StaffProfile.Role.REGISTRAR,
+        StaffProfile.Role.BUSINESS_MANAGER,
+    )
+    profiles = (
+        StaffProfile.objects.filter(
+            role__in=leadership_roles,
+            employment_status=StaffProfile.EmploymentStatus.ACTIVE,
+        )
+        .select_related("campus")
+        .order_by("staff_code")
+    )
+    entries = [
+        {
+            "role": row.role,
+            "full_name": row.full_name,
+            "job_title": row.job_title or row.get_role_display(),
+            "campus": row.campus.name if row.campus_id else "All Campuses",
+        }
+        for row in profiles
+    ]
+    seen_roles = {row["role"] for row in entries}
+    missing_roles = [role for role in leadership_roles if role not in seen_roles]
+    if missing_roles:
+        memberships = (
+            RoleMembership.objects.filter(
+                role__in=missing_roles,
+                user__app_scope="demo",
+                user__is_active=True,
+            )
+            .select_related("user")
+            .order_by("created_at")
+        )
+        for membership in memberships:
+            if membership.role in seen_roles:
+                continue
+            seen_roles.add(membership.role)
+            entries.append(
+                {
+                    "role": membership.role,
+                    "full_name": membership.user.display_name or membership.user.email,
+                    "job_title": membership.get_role_display(),
+                    "campus": "All Campuses",
+                }
+            )
+    return entries
+
+
+def _library_summary():
+    books = LibraryBook.objects.aggregate(
+        titles=Count("id"),
+        total_copies=Coalesce(Sum("total_copies"), 0),
+        available_copies=Coalesce(Sum("available_copies"), 0),
+    )
+    active_loans = LibraryLoan.objects.filter(
+        status__in={LibraryLoan.Status.ISSUED, LibraryLoan.Status.OVERDUE}
+    ).count()
+    overdue_loans = LibraryLoan.objects.filter(status=LibraryLoan.Status.OVERDUE).count()
+    return {
+        "book_titles": books["titles"],
+        "total_copies": books["total_copies"],
+        "available_copies": books["available_copies"],
+        "active_loans": active_loans,
+        "overdue_loans": overdue_loans,
+        "pdf_materials": LibraryMaterial.objects.count(),
+    }
+
+
+def _transport_summary(config=None):
+    year_id = config.academic_year_id if config and config.academic_year_id else None
+    rider_filter = Q(assignments__academic_year_id=year_id) if year_id else Q()
+    routes = list(
+        BusRoute.objects.filter(is_active=True)
+        .select_related("campus")
+        .annotate(assigned_riders=Count("assignments", filter=rider_filter))
+    )
+    total_riders = (
+        StudentBusAssignment.objects.filter(academic_year_id=year_id).count()
+        if year_id
+        else StudentBusAssignment.objects.count()
+    )
+    return {
+        "active_routes": len(routes),
+        "total_seat_capacity": sum(route.seat_capacity for route in routes),
+        "assigned_riders": total_riders,
+        "routes": [
+            {
+                "code": route.code,
+                "name": route.name,
+                "campus": route.campus.name,
+                "capacity": route.seat_capacity,
+                "assigned_riders": route.assigned_riders,
+            }
+            for route in routes[:10]
+        ],
+    }
+
+
+def _communications_summary(roles):
+    published = Announcement.objects.filter(status=Announcement.Status.PUBLISHED)
+    scheduled = Announcement.objects.filter(status=Announcement.Status.SCHEDULED).count()
+    open_inquiries = ParentInquiry.objects.exclude(
+        status=ParentInquiry.Status.RESOLVED
+    ).count()
+    payload = {
+        "published_announcements": published.count(),
+        "scheduled_announcements": scheduled,
+        "recent_announcement_titles": list(
+            published.order_by("-published_at", "-created_at").values_list("title", flat=True)[:5]
+        ),
+        "open_parent_inquiries": open_inquiries,
+    }
+    if roles.intersection(FINANCE_AI_ROLES | {REGISTRAR}):
+        wallet = SmsWallet.objects.first()
+        payload["sms_wallet_balance_lrd"] = float(wallet.balance_lrd) if wallet else 0.0
+    return payload
+
+
+def _admissions_summary():
+    counts = dict(
+        AdmissionApplicant.objects.values_list("stage").annotate(total=Count("id"))
+    )
+    open_count = AdmissionApplicant.objects.exclude(
+        stage__in={
+            AdmissionApplicant.Stage.ENROLLED,
+            AdmissionApplicant.Stage.DECLINED,
+        }
+    ).count()
+    return {
+        "open_count": open_count,
+        "by_stage": counts,
+    }
+
+
+def build_role_scoped_context(memberships, *, actor=None, pane=None):
     """Build a compact, PII-minimized operational summary strictly scoped to the actor's role."""
     role = primary_ai_role(memberships)
     if not role:
-        raise PermissionDenied("You do not have permission to use AI Assist.")
+        raise PermissionDenied("You do not have permission to use Gojo.")
 
     roles = _roles(memberships)
     config = _config()
@@ -299,9 +451,16 @@ def build_role_scoped_context(memberships):
     is_teacher_only = role == TEACHER
 
     context = {
+        "assistant_name": "Gojo",
         "scope_role": role,
         "scope_level": "assigned_classrooms_only" if is_teacher_only else "school_wide",
         "school_name": config.school_name if config else "Gojo Institute",
+        "campuses": [
+            {"code": row.code, "name": row.name}
+            for row in Campus.objects.order_by("name")
+        ],
+        "divisions": list(Division.objects.order_by("sort_order", "name").values_list("name", flat=True)),
+        "school_leadership": _school_leadership(),
         "academic_year": config.academic_year.label if config and config.academic_year else None,
         "active_marking_period": (
             config.active_marking_period.code
@@ -312,6 +471,14 @@ def build_role_scoped_context(memberships):
         "visible_student_count": student_qs.count(),
     }
 
+    if actor is not None:
+        context["current_user"] = {
+            "display_name": getattr(actor, "display_name", "") or getattr(actor, "email", ""),
+            "role": role,
+        }
+    if pane:
+        context["active_pane"] = pane
+
     if is_teacher_only:
         assigned = [
             row.display_name
@@ -319,6 +486,17 @@ def build_role_scoped_context(memberships):
             .select_related("grade_level", "department")[:15]
         ]
         context["assigned_classrooms"] = assigned
+    else:
+        active_staff = StaffProfile.objects.filter(
+            employment_status=StaffProfile.EmploymentStatus.ACTIVE
+        )
+        context["staff_summary"] = {
+            "active_staff": active_staff.count(),
+            "active_teachers": active_staff.filter(role=StaffProfile.Role.TEACHER).count(),
+        }
+        context["library_summary"] = _library_summary()
+        context["transport_summary"] = _transport_summary(config)
+        context["communications_summary"] = _communications_summary(roles)
 
     if roles.intersection(ACADEMIC_AI_ROLES):
         context["attendance_today"] = _attendance_summary(student_qs, today)
@@ -346,12 +524,9 @@ def build_role_scoped_context(memberships):
         context["finance_summary"] = _finance_summary(student_qs, config)
 
     if not is_teacher_only and roles.intersection(ADMISSIONS_AI_ROLES):
-        context["open_admissions_count"] = AdmissionApplicant.objects.exclude(
-            stage__in={
-                AdmissionApplicant.Stage.ENROLLED,
-                AdmissionApplicant.Stage.DECLINED,
-            }
-        ).count()
+        admissions = _admissions_summary()
+        context["open_admissions_count"] = admissions["open_count"]
+        context["admissions_summary"] = admissions
 
     return context
 
@@ -377,9 +552,10 @@ def _validate_request(data, memberships):
             {"prompt": [f"Prompt must be {MAX_PROMPT_CHARS} characters or fewer."]}
         )
     if action_type == ACTION_CUSTOM_QUERY and not prompt:
-        raise ValidationError({"prompt": ["Enter a question for School AI."]})
+        raise ValidationError({"prompt": ["Enter a question for Gojo."]})
 
     sms_mode = bool(data.get("sms_mode", False))
+    pane = str(data.get("pane") or "").strip()[:32] or None
 
     raw_history = data.get("history") or []
     if not isinstance(raw_history, list):
@@ -405,15 +581,17 @@ def _validate_request(data, memberships):
             )
         history.append({"role": msg_role, "content": content})
 
-    return action_type, prompt, sms_mode, history
+    return action_type, prompt, sms_mode, history, pane
 
 
 def _system_prompt(context, action_type, sms_mode):
     base = (
-        "You are Gojo School AI Assistant for a Liberian K-12 school (Gojo Institute). "
+        "You are Gojo, the operational AI assistant for Gojo Institute (a Liberian K-12 school). "
         "Answer strictly from the provided JSON operational summary. "
         "Never invent student names, phone numbers, LRD amounts, or facts not present in the context. "
         "Use student codes (e.g. GJS-...) when referring to flagged students. "
+        "When asked about school leadership (such as the Principal, Vice Principals, Registrar, or Business Manager), "
+        "answer directly from school_leadership in the JSON context. "
         "Keep responses clear, practical, and free of raw markdown asterisks.\n"
         f"Operational Context (JSON):\n{json.dumps(context, separators=(',', ':'))}"
     )
@@ -486,18 +664,18 @@ def _log_ai_audit(
             "turn_count": turn_count,
             "status": status,
         },
-        headline=f"AI Assist {action_type} ({status})",
+        headline=f"Gojo {action_type} ({status})",
         ip_address=ip_address,
     )
 
 
 def run_ai_assist(memberships, actor, data, *, ip_address=None):
-    """Validate, scope, execute, and audit one AI Assist request."""
+    """Validate, scope, execute, and audit one Gojo AI request."""
     role = primary_ai_role(memberships)
     if not role:
-        raise PermissionDenied("You do not have permission to use AI Assist.")
+        raise PermissionDenied("You do not have permission to use Gojo.")
 
-    action_type, prompt, sms_mode, history = _validate_request(data, memberships)
+    action_type, prompt, sms_mode, history, pane = _validate_request(data, memberships)
     turn_count = (len(history) // 2) + 1
 
     if not ai_configured():
@@ -518,10 +696,10 @@ def run_ai_assist(memberships, actor, data, *, ip_address=None):
         raise EnvelopeError(
             503,
             "ai_not_configured",
-            "AI Assist is not configured. Set AI_PROVIDER, AI_API_KEY, and AI_MODEL.",
+            "Gojo is not configured. Set AI_PROVIDER, AI_API_KEY, and AI_MODEL.",
         )
 
-    context = build_role_scoped_context(memberships)
+    context = build_role_scoped_context(memberships, actor=actor, pane=pane)
     system_prompt = _system_prompt(context, action_type, sms_mode)
 
     if history:
