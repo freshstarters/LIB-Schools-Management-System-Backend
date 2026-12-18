@@ -17,7 +17,7 @@ from core.integrations.google_oauth import (
     google_credentials_present,
     verify_id_token,
 )
-from core.models import RefreshToken, TenantSchool, User
+from core.models import RefreshToken, RoleMembership, TenantSchool, User
 from core.models.platform import RESERVED_SLUGS
 from core.tenancy.claims import InvalidAccessToken, encode_access_token, read_bearer
 from core.tenancy.middleware import slug_from_host
@@ -227,6 +227,10 @@ def public_user(user):
         "app_scope": user.app_scope,
         "tenant_slug": tenant_slug_for(user),
         "role": highest_role(user),
+        "is_dev": bool(
+            user.is_superuser
+            or highest_role(user) == RoleMembership.Role.PLATFORM_SUPER_ADMIN
+        ),
         "display_name": user.display_name,
         "avatar_url": photo_url(getattr(user, "avatar", None)),
         "account": account_kind(user),

@@ -45,6 +45,18 @@ ACCOUNTS = (
     ("grace.johnson@gojo.test", "Grace Johnson", RoleMembership.Role.TEACHER, "gardnersville"),
     ("martha.williams@gojo.test", "Martha Williams", RoleMembership.Role.SUPPORT_STAFF, None),
 )
+DEV_EMAIL = "dev@gojo.test"
+DEV_ALIAS = "dev"
+DEV_NAME = "Developer"
+DEV_DEMO_ROLES = (
+    RoleMembership.Role.PRINCIPAL,
+    RoleMembership.Role.REGISTRAR,
+    RoleMembership.Role.BUSINESS_MANAGER,
+    RoleMembership.Role.VICE_PRINCIPAL_INSTRUCTION,
+    RoleMembership.Role.VICE_PRINCIPAL_STUDENT_AFFAIRS,
+    RoleMembership.Role.VICE_PRINCIPAL_ADMINISTRATION,
+    RoleMembership.Role.SUPPORT_STAFF,
+)
 BATCH = 500
 
 
@@ -74,6 +86,8 @@ class Command(BaseCommand):
                 membership.campus_id = campus_id
                 membership.save(update_fields=["campus_id"])
             self.stdout.write(f"{email} {role}")
+        _seed_dev_accounts(password)
+        self.stdout.write(f"{DEV_EMAIL} dev")
         created = _create_population(password, campuses)
         self.stdout.write(f"population {created}")
         call_command("backfill_demo_students", stdout=self.stdout)
@@ -133,3 +147,67 @@ def _create_population(password, campuses):
             )
             created += len(users)
     return created
+
+
+def _seed_dev_accounts(password):
+    core_dev = User.objects.filter(
+        email=DEV_EMAIL,
+        app_scope=User.AppScope.CORE,
+        school__isnull=True,
+    ).first()
+    if core_dev is None:
+        core_dev = User.objects.create_superuser(
+            DEV_ALIAS,
+            DEV_EMAIL,
+            password,
+            display_name=DEV_NAME,
+            login_alias=DEV_ALIAS,
+        )
+    else:
+        changed = []
+        if not core_dev.is_superuser:
+            core_dev.is_superuser = True
+            changed.append("is_superuser")
+        if not core_dev.is_staff:
+            core_dev.is_staff = True
+            changed.append("is_staff")
+        if core_dev.login_alias != DEV_ALIAS:
+            core_dev.login_alias = DEV_ALIAS
+            changed.append("login_alias")
+        if changed:
+            core_dev.save(update_fields=changed)
+    RoleMembership.objects.get_or_create(
+        user=core_dev,
+        role=RoleMembership.Role.PLATFORM_SUPER_ADMIN,
+    )
+
+    demo_dev = User.objects.filter(
+        email=DEV_EMAIL,
+        app_scope=User.AppScope.DEMO,
+        school__isnull=True,
+    ).first()
+    if demo_dev is None:
+        demo_dev = User.objects.create_user(
+            DEV_EMAIL,
+            password,
+            app_scope=User.AppScope.DEMO,
+            display_name=DEV_NAME,
+            login_alias=DEV_ALIAS,
+            is_superuser=True,
+            is_staff=True,
+        )
+    else:
+        changed = []
+        if not demo_dev.is_superuser:
+            demo_dev.is_superuser = True
+            changed.append("is_superuser")
+        if not demo_dev.is_staff:
+            demo_dev.is_staff = True
+            changed.append("is_staff")
+        if demo_dev.login_alias != DEV_ALIAS:
+            demo_dev.login_alias = DEV_ALIAS
+            changed.append("login_alias")
+        if changed:
+            demo_dev.save(update_fields=changed)
+    for role in DEV_DEMO_ROLES:
+        RoleMembership.objects.get_or_create(user=demo_dev, role=role)

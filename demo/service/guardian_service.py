@@ -7,6 +7,7 @@ from rest_framework.exceptions import ValidationError
 
 from core.helpers.errors import EnvelopeError
 from core.helpers.phone import InvalidLiberianPhone, normalize_liberian_phone
+from core.integrations.storage import photo_url
 from core.models import InviteToken, RoleMembership, User
 from core.service.auth import DOOR_DEMO
 from core.service.onboarding import issue_invite
@@ -312,6 +313,7 @@ def guardian_payload(profile, *, memberships=None):
         "status_label": STATUS_LABEL.get(profile.status, profile.status),
         "portal_status": portal_status(profile),
         "user_id": str(profile.user_id) if profile.user_id else None,
+        "avatar_url": photo_url(getattr(profile.user, "avatar", None)) if profile.user_id else "",
         "children": children,
         "linked_children_count": len(children),
         "updated_at": profile.updated_at.isoformat(),

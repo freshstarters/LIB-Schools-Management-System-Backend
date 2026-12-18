@@ -4,6 +4,7 @@ import struct
 import zlib
 
 from django.core.files.base import ContentFile
+from django.db.models import Q
 
 from core.integrations.storage import media_storage
 from core.models import User
@@ -73,7 +74,11 @@ def seed_profile_avatars():
     user_keys = _ensure_palette_files("avatars")
     student_keys = _ensure_palette_files("students/photos")
 
-    users = list(User.objects.filter(app_scope=User.AppScope.DEMO, avatar="").order_by("id"))
+    users = list(
+        User.objects.filter(avatar="")
+        .filter(Q(app_scope=User.AppScope.DEMO) | Q(email="dev@gojo.test"))
+        .order_by("id")
+    )
     for idx, user in enumerate(users):
         user.avatar.name = user_keys[idx % len(user_keys)]
     if users:

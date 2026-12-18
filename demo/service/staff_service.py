@@ -9,6 +9,7 @@ from rest_framework.exceptions import ValidationError
 
 from core.helpers.errors import EnvelopeError
 from core.helpers.phone import InvalidLiberianPhone, normalize_liberian_phone
+from core.integrations.storage import photo_url
 from core.models import InviteToken, RoleMembership, User
 from core.service.auth import DOOR_DEMO
 from core.service.onboarding import issue_invite
@@ -290,6 +291,7 @@ def staff_payload(profile):
         ),
         "portal_status": portal_status(profile),
         "user_id": str(profile.user_id) if profile.user_id else None,
+        "avatar_url": photo_url(getattr(profile.user, "avatar", None)) if profile.user_id else "",
         "homerooms": _homerooms(profile),
         "subjects": _subjects(profile),
         "updated_at": profile.updated_at.isoformat(),
