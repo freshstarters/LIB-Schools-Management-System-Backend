@@ -20,6 +20,7 @@ from demo.views.admissions import (
     AdmissionListView,
     AdmissionStageView,
 )
+from demo.views.audit import AuditLogListView
 from demo.views.attendance import (
     AttendanceAlertsDispatchView,
     AttendanceBulkView,
@@ -70,6 +71,8 @@ from demo.views.library import (
 )
 from demo.views.promotions import (
     AcademicYearCloneStructureView,
+    PromotionDecisionCsvView,
+    PromotionDecisionListView,
     PromotionExecuteView,
     PromotionPreviewView,
 )
@@ -156,6 +159,7 @@ from core.views.onboarding import (
 
 urlpatterns = [
     path("dashboard/", DashboardView.as_view(), name="demo-dashboard"),
+    path("audit-logs/", AuditLogListView.as_view(), name="demo-audit-logs"),
     path("ai/assist/", AiAssistView.as_view(), name="demo-ai-assist"),
     path("search/", SearchView.as_view(), name="demo-search"),
     path("settings/", SettingsView.as_view(), name="demo-settings"),
@@ -174,6 +178,12 @@ urlpatterns = [
     ),
     path("promotions/preview/", PromotionPreviewView.as_view(), name="demo-promotions-preview"),
     path("promotions/execute/", PromotionExecuteView.as_view(), name="demo-promotions-execute"),
+    path("promotions/decisions/", PromotionDecisionListView.as_view(), name="demo-promotions-decisions"),
+    path(
+        "promotions/decisions/export.csv",
+        PromotionDecisionCsvView.as_view(),
+        name="demo-promotions-decisions-csv",
+    ),
     path("grade-levels/", GradeLevelListView.as_view(), name="demo-grade-levels"),
     path("departments/", DepartmentListView.as_view(), name="demo-departments"),
     path(
