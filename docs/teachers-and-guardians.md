@@ -42,7 +42,7 @@ The principal or the registrar opens a parent direct account with `POST /parents
 
 ## Frontend
 
-Opening a staff member goes to `/teachers/<id>`; a guardian to `/parents/<id>`. The inspector subtab is in `?tab=` (`profile` default omitted; `assignments` / `children` / `account`). Refresh reopens the same person and subtab.
+Both directory tables render circular `<Avatar>` thumbnails from `avatar_url` when present (falling back to initials). Opening a staff member goes to `/teachers/<id>`; a guardian to `/parents/<id>`. The inspector subtab is in `?tab=` (`profile` default omitted; `assignments` / `children` / `account`). Refresh reopens the same person and subtab.
 
 ## Backfill
 

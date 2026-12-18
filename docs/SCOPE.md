@@ -24,7 +24,7 @@ The platform is delivered in a **unified 9-sprint roadmap** split into two major
 | PostgreSQL-only database layer + Redis & Celery + S3/R2 storage | Included (S1) | Multi-DB per tenant (S7) | AC-08–AC-13 |
 | `.env` Multi-Tenancy Switches (`TENANCY_DB_MODE`, `TENANCY_ROUTING_MODE`) | Framework & contract built + tested (S1) | Full school-domain execution & tenant provisioning (S7) | AC-08–AC-13 |
 | Auth: JWT (cookie refresh), Email / `+231` Phone, Google Sign-In, Invite, Reset; student ID, staff ID, and parent username sign-in plus direct accounts | Included (S1, extended S3) | Tenant-scoped claims & subdomain enforcement (S7) | AC-01–AC-07, AC-72 |
-| RBAC (Principal, Registrar, three Vice Principals, Business Manager, Teacher, Support Staff, Parent, Student, Platform Super Admin) | Included (S1–S6, role split in S3) | Full Super Admin Console (S9) | AC-05, AC-69 |
+| RBAC (Principal, Registrar, three Vice Principals, Business Manager, Teacher, Support Staff, Parent, Student, Dev / Platform Super Admin) | Included (S1–S6, role split in S3, local `dev` seed in S5/S6) | Full Super Admin Console (S9) | AC-05, AC-69 |
 | Frontend Shell, Design System (`template1.html`), Theme/Accent/Font, LRD `+ USD` Toggle | Included (S1) | Shared API contract for future general frontend | AC-14–AC-17 |
 | Multi-Campus Setup, Liberian Divisions (Nursery–Grade 12), MoE Subjects & Settings | Included (S2) | Per-tenant configurable defaults (S7) | AC-18–AC-20 |
 | Classes & Weekly 6-Period Timetable + Uncovered Slot Substitution, Morning/Evening sessions, Grade 10–12 departments | Included (S2, sessions and departments in S3) | Included (S7) | AC-32–AC-34, AC-70, AC-71 |
@@ -40,7 +40,7 @@ The platform is delivered in a **unified 9-sprint roadmap** split into two major
 | Library & Textbooks (Catalog, PDF Materials, Issue, Return, Overdue) | Included (S5) | Included (S7) | AC-51–AC-52 |
 | School Bus Routes (Routes, Stops, Driver/Conductor, Student Rosters) | Included (S5) | Included (S7) | AC-53–AC-54 |
 | Announcements, Multi-Channel Notifications (Email/SMS/WhatsApp) & SMS Wallet | Included (S5) | Tenant-scoped wallets (S7) | AC-55–AC-57 |
-| Fail-Closed AI Assist (Briefings, Parent Notice Drafting, Grade/Attendance Insights) | Included (S5) | Tenant-scoped quotas (S7) | AC-60–AC-61 |
+| Fail-Closed Gojo AI Assist (Leadership & Domain-Grounded Briefings, Parent Notice Drafting, Pane-Contextual Insights) | Included (S5) | Tenant-scoped quotas (S7) | AC-60–AC-61 |
 | Parent/Guardian Portal & Student Portal | Included (S6) | Included (S7) | AC-58–AC-59 |
 | Immutable Audit Log Drawer | Included (S6) | Platform + Tenant Audit (S9) | AC-62 |
 | Full PWA Offline-First Mode (Service Worker + IndexedDB Cache + Outbox + Conflict UI) | Included (S6) | Delta sync endpoints in `core` (S7) | AC-63–AC-67 |

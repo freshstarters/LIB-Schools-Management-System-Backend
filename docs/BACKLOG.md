@@ -467,7 +467,7 @@
   - `demo/models/communications.py`: Add `ParentInquiry` (guardian, student, category [`Academic`, `Fees & Clearance`, `Welfare`, `Transport`, `General`], subject, message, status [`Open`, `In Review`, `Resolved`], staff_reply, replied_by).
   - Portal APIs: `GET /api/demo/v1/portal/parent/children/`, `/children/<id>/overview/`, `/children/<id>/attendance/`, `/children/<id>/grades/`, `/children/<id>/fees/`, `PATCH /portal/parent/preferences/` (SMS/WhatsApp consent), `GET/POST /portal/parent/inquiries/` (plus staff response endpoint).
   - Frontend `ParentPortalLayout` with child switcher, Overview cards, Attendance tab, Grades & Report Card PDF tab (enforcing `hold_blocks_portal_report_card` with a clear Business Manager clearance hold notice when a child is on `Hold`), Fees & Receipts PDF tab, Announcements tab, and Inquiries tab.
-  - Add a staff `Parent Inquiries` triage subtab (with unread/open count badge and reply drawer) in `AnnouncementsScreen` so Principal, Registrar, VP Student Affairs, and Business Manager can view, filter, update status, and reply to incoming `ParentInquiry` threads.
+  - Add a staff `Parent Inquiries` triage subtab (with unread/open count badge synced to the sidebar Announcements indicator and reply drawer) in `AnnouncementsScreen` so Principal, Registrar, VP Student Affairs, and Business Manager can view, filter, update status, and reply to incoming `ParentInquiry` threads.
 - **Reviewer Checks:**
   - Automated security test confirms Parent A receives `403`/`404` when requesting Parent B's child ID across every portal endpoint.
   - Parent can download their own child's PDF report card and fee receipt and toggle SMS consent.
@@ -522,6 +522,7 @@
   - One guardian login is linked to a child who already has attendance, published grades, a fee balance, and an announcement.
   - One student login can open a timetable, attendance, a published grade, an active library loan, a matching PDF, an invoice, a bus stop, and an announcement.
   - One parent inquiry is Open.
+  - The seeded `dev` superuser account (`dev@gojo.test`, `platform_super_admin` on `core` and full management access on `demo`) is present and idempotent.
   - The audit drawer has rows for the seeded finance, grade, and attendance writes.
   - Running the command twice does not duplicate rows.
 - **Reviewer Checks:**
@@ -707,7 +708,7 @@
 - **PRD Acceptance:** AC-69
 - **SCOPE:** Milestone M9
 - **Deliverables:**
-  - DEBUG-only seed creates a platform super admin when that account is missing.
+  - DEBUG-only seed ensures the `dev` platform super admin account (`dev@gojo.test`, `platform_super_admin`) exists when missing.
   - `seed_gojo_demo` and the general-product sample seed still run cleanly against the finished schema.
 - **Reviewer Checks:**
   - The platform super admin can open `/api/v1/platform/tenants/` on the seeded local database.

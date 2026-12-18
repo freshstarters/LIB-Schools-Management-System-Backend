@@ -1,8 +1,8 @@
-# Fail-Closed School AI Assist
+# Fail-Closed Gojo AI Assist
 
 ## Overview
 
-Gojo School (`demo`) provides a role-scoped, privacy-minimized AI Assistant backed by a provider-agnostic, fail-closed LLM adapter in `core/integrations/ai_adapter.py`. Staff can query the assistant from the Principal Dashboard quick query bar or the Topbar `School AI` modal for daily briefings, parent notice/SMS drafting, grade and absenteeism risk summaries, and scoped operational questions.
+Gojo School (`demo`) provides a role-scoped, privacy-minimized AI assistant named **Gojo** backed by a provider-agnostic, fail-closed LLM adapter in `core/integrations/ai_adapter.py`. Staff can query Gojo from the Principal Dashboard quick query bar, the icon-only Topbar Gojo button, or the icon-only Gojo buttons on operational panes (`students`, `admissions`, `fees`, `classes`, `attendance`, `grades`, `teachers`, `parents`, `library`, `transport`, `announcements`).
 
 ## Provider Adapter (`core/integrations/ai_adapter.py`)
 
@@ -25,7 +25,7 @@ The adapter supports three LLM providers selected via environment variables:
 
 Only staff roles granted `ai` access may call `/api/demo/v1/ai/assist/` (`parent`, `student`, and `support_staff` receive `403 Forbidden`):
 
-- **Principal**: enrollment, today's attendance, uncovered bell slots, at-risk academic/attendance summary, WAEC readiness, open admissions, and tuition/overdue/exam-hold finance totals.
+- **Principal & School-Wide Roles**: enrollment, school leadership directory (Principal, Vice Principals, Registrar, Business Manager), current user, campuses, divisions, staff counts, today's attendance, uncovered bell slots, at-risk academic/attendance summary, WAEC readiness, admissions pipeline summary, library catalog & overdue loans, bus route capacity & riders, announcements & open inquiries, SMS wallet balance (for authorized roles), and tuition/overdue/exam-hold finance totals (for finance roles).
 - **Business Manager**: enrollment, WAEC fee status, open admissions, and tuition/overdue/exam-hold finance totals. Academic/attendance summaries (`at_risk_summary`) are excluded (`403`).
 - **Registrar**: enrollment, today's attendance, uncovered bell slots, at-risk summary, WAEC readiness, and open admissions (no finance totals).
 - **Vice Principal for Instruction & Vice Principal for Student Affairs**: enrollment, today's attendance, uncovered bell slots, at-risk summary, and WAEC readiness (no finance totals or admissions).
@@ -38,9 +38,9 @@ Only staff roles granted `ai` access may call `/api/demo/v1/ai/assist/` (`parent
 
 ## API Endpoints (`/api/demo/v1/ai/assist/`)
 
-- `GET /api/demo/v1/ai/assist/`: returns `{configured, provider, model, scope_role, allowed_actions}` for all AI-eligible roles (including Teachers and Vice Principals) so the UI can display an upfront configuration notice without requiring admin settings permissions.
+- `GET /api/demo/v1/ai/assist/`: returns `{assistant_name, configured, provider, model, scope_role, allowed_actions}` for all AI-eligible roles (including Teachers and Vice Principals) so the UI can display an upfront configuration notice without requiring admin settings permissions.
 - `POST /api/demo/v1/ai/assist/`:
-  - Accepts `{action_type, prompt?, history?, sms_mode?}`.
+  - Accepts `{action_type, prompt?, pane?, history?, sms_mode?}`.
   - Supported `action_type` values: `daily_briefing`, `draft_parent_notice`, `at_risk_summary`, `custom_query`.
   - Input bounds: `prompt` max `1000` characters; `history` max `6` messages (3 prior follow-up turns), max `2000` characters per message.
   - Throttled per authenticated user via `AiUserRateThrottle` (`ai_assist` scope).
@@ -52,5 +52,6 @@ Every `POST /api/demo/v1/ai/assist/` request records an immutable `AuditEvent` (
 
 ## Frontend Surfaces (`gojo-school-mgt-sys`)
 
-- **Topbar `School AI` Modal (`AiAssistModal.tsx`)**: supports role-filtered actions, in-memory multi-turn follow-ups (up to 3 follow-up turns, reset on close or action switch), an SMS-concise mode with live `160/153`-character segment counting, clipboard copy, and an `Open in Announcements` handoff for Principal and Registrar.
-- **Dashboard AI Query Bar (`DashboardScreen.tsx`)**: single-shot query input and `Briefing` shortcut inside the Campus Tasks & MoE Alerts card with a `Continue in Modal` handoff and a non-crashing `AI Assist is not configured` banner when `503` is returned.
+- **Topbar & Pane Gojo Buttons (`GojoAiButton.tsx`, `Topbar.tsx`)**: icon-only Gojo triggers in the Topbar and across operational panes open `AiAssistModal` pre-seeded with the active `pane` and contextual quick prompts.
+- **Gojo Modal (`AiAssistModal.tsx`)**: supports role-filtered actions, pane-contextual suggestions, in-memory multi-turn follow-ups (up to 3 follow-up turns, reset on close or action switch), an SMS-concise mode with live `160/153`-character segment counting, clipboard copy, and an `Open in Announcements` handoff for Principal and Registrar.
+- **Dashboard Gojo Query Bar (`DashboardScreen.tsx`)**: single-shot query input and `Briefing` shortcut inside the Campus Tasks & MoE Alerts card with a `Continue in Modal` handoff and a non-crashing `Gojo is not configured` banner when `503` is returned.

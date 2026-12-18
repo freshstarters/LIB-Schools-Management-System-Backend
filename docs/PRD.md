@@ -57,7 +57,7 @@ The backend repository serves a **dual-product architecture** on a single Django
 
 | Role Key | Display Title | Scope | Primary Goals |
 |---|---|---|---|
-| `platform_super_admin` | Platform Super Admin | `core` Platform Only | Provision/suspend tenant schools, monitor per-tenant DB health/migrations, inspect global audit & SMS gateway health, manage tenant plans. |
+| `platform_super_admin` | Dev (Platform Super Admin) | `core` Platform Only (seeded `dev` superuser also provisioned for local `demo` management) | Provision/suspend tenant schools, monitor per-tenant DB health/migrations, inspect global audit & SMS gateway health, manage tenant plans and all schools. |
 | `principal` | Principal / Headteacher | Full School (All Campuses) | Morning operational overview, attendance & fee collection trends, WAEC compliance, staff management, academic year/settings governance, approvals, AI briefings. |
 | `registrar` | Registrar | Academic Records & Enrollment (Assigned or All Campuses) | Admissions pipeline (Inquiry to Enrolled), student and parent records, report cards, transcripts, year-end promotion. |
 | `vice_principal_instruction` | Vice Principal for Instruction | Instruction (Assigned or All Campuses) | Classes, weekly timetable, gradebook and period locks, and the academic side of WAEC readiness. |
@@ -227,8 +227,8 @@ All acceptance criteria are uniquely numbered (`AC-01` through `AC-72`) so `docs
 - **AC-48 (Live MTN MoMo & Orange Money Webhooks — Sprint 8):** Pluggable payment gateway adapters for Lonestar Cell MTN MoMo Collection API and Orange Money Liberia Web Payment API. Parents, students, and business managers can initiate a mobile money collection request; signed/verified webhook callbacks automatically create a confirmed payment receipt, update invoice balance & exam clearance, and send an SMS receipt. Missing API keys fail closed (`503`) with zero mock bypass.
 
 ### 4.12 Teachers/Staff & Parents/Guardians Directories
-- **AC-49 (Teachers & Staff Directory + Inspector):** Manage staff profiles (full name, staff ID, role, campus, qualifications, `+231` phone, email, assigned subjects/homerooms, employment status) with inspector drawer editing, invite dispatch, and soft-deactivation (preserving historical grade/attendance attribution).
-- **AC-50 (Parents & Guardians Directory + Inspector):** Manage guardian profiles (full name, relationship, `+231` phone, WhatsApp number, email, residential zone, occupation, `sms_consent` opt-in/opt-out flag, linked children, portal account status). One guardian can link to multiple siblings across divisions, with consolidated family balance visibility. A linked child in the guardian inspector opens that student's inspector.
+- **AC-49 (Teachers & Staff Directory + Inspector):** Manage staff profiles (full name, staff ID, circular profile avatar, role, campus, qualifications, `+231` phone, email, assigned subjects/homerooms, employment status) with inspector drawer editing, invite dispatch, and soft-deactivation (preserving historical grade/attendance attribution).
+- **AC-50 (Parents & Guardians Directory + Inspector):** Manage guardian profiles (full name, circular profile avatar, relationship, `+231` phone, WhatsApp number, email, residential zone, occupation, `sms_consent` opt-in/opt-out flag, linked children, portal account status). One guardian can link to multiple siblings across divisions, with consolidated family balance visibility. A linked child in the guardian inspector opens that student's inspector.
 
 ### 4.13 Library & Textbooks
 - **AC-51 (Book & Textbook Catalog):** Librarian/Principal manages catalog records (ISBN/code, title, author, subject/grade level, campus, total copies, available copies, shelf location). The same catalog holds PDF materials. A teacher uploads a PDF for a subject they teach. The librarian and the principal can upload any PDF. A student can view and download a PDF that matches their grade and, from Grade 10, their department.
@@ -239,7 +239,7 @@ All acceptance criteria are uniquely numbered (`AC-01` through `AC-72`) so `docs
 - **AC-54 (Student Route Rosters):** Assign students to routes and specific pickup stops, enforcing capacity warnings and exposing route/stop details on the Student Inspector, Parent Portal, and Student Portal.
 
 ### 4.15 Announcements, Multi-Channel Notifications & SMS Wallet
-- **AC-55 (Announcements Management):** Principal/Registrar can draft, schedule, publish, edit, and archive announcements targeted by Audience (`All Campus`, `Parents Only`, `Teachers Only`, `Students Only`, specific `Campus`, specific `Division/Grade`, or `WAEC Candidates`), and triage/reply to incoming `ParentInquiry` threads from a dedicated staff `Parent Inquiries` subtab with an unread count badge.
+- **AC-55 (Announcements Management):** Principal/Registrar can draft, schedule, publish, edit, and archive announcements targeted by Audience (`All Campus`, `Parents Only`, `Teachers Only`, `Students Only`, specific `Campus`, specific `Division/Grade`, or `WAEC Candidates`), and triage/reply to incoming `ParentInquiry` threads from a dedicated staff `Parent Inquiries` subtab with an unread count badge (also reflected on the sidebar Announcements indicator).
 - **AC-56 (Multi-Channel Notification Adapters):** Pluggable Celery-backed dispatchers for:
   - **Email** (SMTP / transactional provider)
   - **SMS** (Africa's Talking or Twilio with school Sender ID e.g. `GOJOINST`, respecting guardian `sms_consent`)
@@ -265,11 +265,12 @@ All acceptance criteria are uniquely numbered (`AC-01` through `AC-72`) so `docs
   - Assigned school bus route & stops
   - School announcements.
 
-### 4.17 AI Assist (Fail-Closed LLM Adapter)
-- **AC-60 (Context-Grounded School AI Assist):** Accessible from the Principal Dashboard quick query bar and the topbar `AI Assist` modal. Supports role-scoped actions:
+### 4.17 Gojo AI Assist (Fail-Closed LLM Adapter)
+- **AC-60 (Context-Grounded Gojo AI Assist):** Branded **"Gojo"** across the application and `UI-template/template1.html`. Accessible from the Principal Dashboard quick query bar, an icon-only topbar Gojo button, and icon-only Gojo buttons on operational panes (Students, Admissions, Fees, Classes, Attendance, Grades/WAEC, Teachers, Parents, Library, Transport, Announcements). Grounded in rich role-scoped school context (school leadership directory including Principal/VPs/Registrar/Business Manager, current user identity, campuses, staff/student counts, attendance, uncovered slots, grades/at-risk students, WAEC readiness, finance/clearance, admissions, library, transport, announcements, and SMS wallet). Supports role- and pane-scoped actions:
   - Daily School Briefing (attendance anomalies, uncovered bell slots, WAEC deadlines, overdue fee summary)
   - Draft Parent Notice / SMS (concise Liberian school tone, character-count aware for SMS)
   - Grade & At-Risk Student Summary (highlighting students below 70% pass mark or with high absenteeism)
+  - Pane-Contextual Operational Briefings & Custom Queries (pre-scoped to the active pane)
 - **AC-61 (Fail-Closed & Privacy Guardrails):** Calls a configured LLM provider adapter (`AI_PROVIDER`, `AI_API_KEY`, `AI_MODEL`). When `AI_API_KEY` is unset, the endpoint returns `503 Service Unavailable` with a clear configuration message (no hardcoded fake AI responses). Prompts never leak cross-tenant data or raw sensitive credentials; all AI queries are logged with actor, role, and token count.
 
 ### 4.18 Audit Trail & Compliance
