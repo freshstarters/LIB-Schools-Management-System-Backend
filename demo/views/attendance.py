@@ -71,7 +71,12 @@ class AttendanceUnlockView(_AttendanceView):
     def post(self, request, session_id):
         def produce():
             return Response(
-                attendance.unlock_session(session_id, request.memberships)
+                attendance.unlock_session(
+                    session_id,
+                    request.memberships,
+                    actor=request.school_user,
+                    request=request,
+                )
             )
 
         return run_idempotent(self, request, produce)

@@ -1,9 +1,12 @@
 """Year-end student promotion engine, overrides, and academic year structure cloning."""
 
+import csv
+import io
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from uuid import UUID
 
 from django.db import transaction
+from django.db.models import Q
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
 from core.helpers.errors import EnvelopeError
@@ -925,3 +928,122 @@ def execute_promotions(payload, memberships, actor):
         "outcomes": outcome_counts,
         "switched_current_year": set_as_current_year,
     }
+
+
+def _visible_campus_ids(memberships):
+    granted = [row for row in memberships if row.role in PROMOTION_ROLES]
+    if not granted or any(row.campus_id is None for row in granted):
+        return None
+    return {row.campus_id for row in granted if row.campus_id is not None}
+
+
+def filtered_promotion_decisions(query_params, memberships):
+    if not (_roles(memberships) & PROMOTION_ROLES):
+        raise PermissionDenied("You do not have permission to view promotion decisions.")
+    qs = PromotionDecision.objects.select_related(
+        "student",
+        "from_academic_year",
+        "to_academic_year",
+        "from_classroom",
+        "to_classroom",
+        "decided_by",
+    )
+    campus_ids = _visible_campus_ids(memberships)
+    if campus_ids is not None:
+        qs = qs.filter(student__campus_id__in=campus_ids)
+    from_year_id = str(query_params.get("from_academic_year") or "").strip()
+    if from_year_id:
+        qs = qs.filter(from_academic_year_id=_parse_uuid(from_year_id, "from_academic_year"))
+    to_year_id = str(query_params.get("to_academic_year") or "").strip()
+    if to_year_id:
+        qs = qs.filter(to_academic_year_id=_parse_uuid(to_year_id, "to_academic_year"))
+    outcome = str(query_params.get("outcome") or "").strip()
+    if outcome:
+        if outcome not in PromotionDecision.Outcome.values:
+            _invalid("outcome", "Outcome must be promoted, probation, retained, or graduated.")
+        qs = qs.filter(final_outcome=outcome)
+    overridden_raw = str(query_params.get("overridden_only") or "").strip().lower()
+    if overridden_raw in {"true", "1", "yes"}:
+        qs = qs.filter(is_overridden=True)
+    q = str(query_params.get("q") or "").strip()
+    if q:
+        qs = qs.filter(
+            Q(student__full_name__icontains=q)
+            | Q(student__student_code__icontains=q)
+            | Q(override_reason__icontains=q)
+        )
+    return qs
+
+
+def promotion_decision_payload(row):
+    return {
+        "id": str(row.pk),
+        "student_id": str(row.student_id),
+        "student_code": row.student.student_code,
+        "student_name": row.student.full_name,
+        "from_academic_year_id": str(row.from_academic_year_id),
+        "from_academic_year_label": row.from_academic_year.label,
+        "to_academic_year_id": str(row.to_academic_year_id),
+        "to_academic_year_label": row.to_academic_year.label,
+        "from_classroom_id": None if row.from_classroom_id is None else str(row.from_classroom_id),
+        "from_classroom": None if row.from_classroom is None else row.from_classroom.display_name,
+        "to_classroom_id": None if row.to_classroom_id is None else str(row.to_classroom_id),
+        "to_classroom": None if row.to_classroom is None else row.to_classroom.display_name,
+        "yearly_avg": None if row.yearly_avg is None else str(row.yearly_avg),
+        "recommended_outcome": row.recommended_outcome,
+        "recommended_label": OUTCOME_LABELS.get(row.recommended_outcome, row.recommended_outcome),
+        "final_outcome": row.final_outcome,
+        "final_label": OUTCOME_LABELS.get(row.final_outcome, row.final_outcome),
+        "is_overridden": row.is_overridden,
+        "override_reason": row.override_reason,
+        "decided_by_id": None if row.decided_by_id is None else str(row.decided_by_id),
+        "decided_by_name": (
+            ""
+            if row.decided_by is None
+            else (row.decided_by.display_name or row.decided_by.email or "")
+        ),
+        "created_at": row.created_at.isoformat(),
+    }
+
+
+def export_promotion_decisions_csv(query_params, memberships):
+    rows = filtered_promotion_decisions(query_params, memberships)
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(
+        [
+            "Student Code",
+            "Student Name",
+            "From Year",
+            "To Year",
+            "From Classroom",
+            "To Classroom",
+            "Yearly Avg",
+            "Recommended Outcome",
+            "Final Outcome",
+            "Overridden",
+            "Override Reason",
+            "Decided By",
+            "Decided At",
+        ]
+    )
+    for row in rows:
+        item = promotion_decision_payload(row)
+        writer.writerow(
+            [
+                item["student_code"],
+                item["student_name"],
+                item["from_academic_year_label"],
+                item["to_academic_year_label"],
+                item["from_classroom"] or "",
+                item["to_classroom"] or "",
+                item["yearly_avg"] or "",
+                item["recommended_label"],
+                item["final_label"],
+                "Yes" if item["is_overridden"] else "No",
+                item["override_reason"],
+                item["decided_by_name"],
+                item["created_at"],
+            ]
+        )
+    return buf.getvalue()

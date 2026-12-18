@@ -10,8 +10,9 @@ from django.utils.text import slugify
 from rest_framework.exceptions import ValidationError
 
 from core.helpers.errors import EnvelopeError
-from core.helpers.permissions import PRINCIPAL
+from core.helpers.permissions import BUSINESS_MANAGER, PRINCIPAL, VP_ADMINISTRATION
 from core.models import RoleMembership
+from core.service.audit_service import write_audit_event
 from demo.models import (
     AcademicYear,
     Campus,
@@ -278,7 +279,15 @@ def year_payload(year, periods, active_period_id=None):
     }
 
 
-def update_settings(actor_memberships, payload, config):
+def _actor_role(memberships):
+    roles = {m.role for m in (memberships or [])}
+    for candidate in (PRINCIPAL, BUSINESS_MANAGER, VP_ADMINISTRATION):
+        if candidate in roles:
+            return candidate
+    return next(iter(roles), "")
+
+
+def update_settings(actor_memberships, payload, config, *, actor=None, request=None):
     if not _is_principal(actor_memberships):
         extra = set(payload) - BUSINESS_MANAGER_FIELDS
         if extra:
@@ -287,6 +296,7 @@ def update_settings(actor_memberships, payload, config):
                 "permission_denied",
                 "You do not have permission to perform this action.",
             )
+    before_snapshot = config_payload(config)
     if "school_name" in payload:
         name = str(payload["school_name"]).strip()
         if not name:
@@ -357,6 +367,27 @@ def update_settings(actor_memberships, payload, config):
             setattr(config, field, _percent(payload[field], field))
             clearance_changed = True
     config.save()
+    after_snapshot = config_payload(config)
+    changed_keys = [
+        k
+        for k in after_snapshot
+        if k != "updated_at" and before_snapshot.get(k) != after_snapshot.get(k)
+    ]
+    if changed_keys:
+        finance_only = all(k in BUSINESS_MANAGER_FIELDS for k in changed_keys)
+        write_audit_event(
+            actor=actor,
+            role=_actor_role(actor_memberships),
+            app_scope="demo",
+            module="finance" if finance_only else "settings",
+            entity_type="SchoolConfig",
+            entity_id=config.pk,
+            action="settings_updated",
+            before_json={k: before_snapshot.get(k) for k in changed_keys},
+            after_json={k: after_snapshot.get(k) for k in changed_keys},
+            headline=f"Updated school settings ({', '.join(changed_keys[:3])})",
+            request=request,
+        )
     if grading_changed:
         from demo.service.grading_service import on_grading_settings_changed
         from demo.service.waec_service import recompute_all_readiness
@@ -370,7 +401,7 @@ def update_settings(actor_memberships, payload, config):
     return config
 
 
-def create_campus(payload):
+def create_campus(payload, *, actor=None, memberships=None, request=None):
     name = str(payload.get("name", "")).strip()
     if not name:
         _invalid("name", "Campus name is required.")
@@ -383,10 +414,29 @@ def create_campus(payload):
         lead_staff=str(payload.get("lead_staff", "")).strip(),
     )
     campus.grades_served.set(_grades(payload.get("grade_level_ids", [])))
+    write_audit_event(
+        actor=actor,
+        role=_actor_role(memberships),
+        campus_id=campus.pk,
+        app_scope="demo",
+        module="settings",
+        entity_type="Campus",
+        entity_id=campus.pk,
+        action="campus_created",
+        after_json={"name": campus.name, "code": campus.code, "catchment_zone": campus.catchment_zone},
+        headline=f"Created campus {campus.name}",
+        request=request,
+    )
     return campus
 
 
-def update_campus(campus, payload):
+def update_campus(campus, payload, *, actor=None, memberships=None, request=None):
+    before = {
+        "name": campus.name,
+        "address": campus.address,
+        "catchment_zone": campus.catchment_zone,
+        "lead_staff": campus.lead_staff,
+    }
     if "name" in payload:
         name = str(payload["name"]).strip()
         if not name:
@@ -401,18 +451,54 @@ def update_campus(campus, payload):
     campus.save()
     if "grade_level_ids" in payload:
         campus.grades_served.set(_grades(payload["grade_level_ids"]))
+    after = {
+        "name": campus.name,
+        "address": campus.address,
+        "catchment_zone": campus.catchment_zone,
+        "lead_staff": campus.lead_staff,
+    }
+    changed = [k for k in after if before[k] != after[k]]
+    if changed or "grade_level_ids" in payload:
+        write_audit_event(
+            actor=actor,
+            role=_actor_role(memberships),
+            campus_id=campus.pk,
+            app_scope="demo",
+            module="settings",
+            entity_type="Campus",
+            entity_id=campus.pk,
+            action="campus_updated",
+            before_json={k: before[k] for k in changed} if changed else None,
+            after_json={k: after[k] for k in changed} if changed else {"grades_served": "updated"},
+            headline=f"Updated campus {campus.name}",
+            request=request,
+        )
     return campus
 
 
-def delete_campus(campus):
+def delete_campus(campus, *, actor=None, memberships=None, request=None):
     if Campus.objects.count() <= 1:
         _invalid("campus", "The last campus cannot be deleted.")
     if RoleMembership.objects.filter(campus_id=campus.pk).exists():
         _invalid("campus", "This campus cannot be deleted until the people assigned to it are moved.")
+    campus_id = campus.pk
+    campus_name = campus.name
     campus.delete()
+    write_audit_event(
+        actor=actor,
+        role=_actor_role(memberships),
+        app_scope="demo",
+        module="settings",
+        entity_type="Campus",
+        entity_id=campus_id,
+        action="campus_deleted",
+        before_json={"name": campus_name},
+        headline=f"Deleted campus {campus_name}",
+        request=request,
+    )
 
 
-def create_year(payload):
+def create_year(payload, *, actor=None, memberships=None, request=None):
     label = str(payload.get("label", "")).strip()
     if not label:
         _invalid("label", "Academic year label is required.")
@@ -442,10 +528,23 @@ def create_year(payload):
             config.academic_year = year
             config.active_marking_period = None
             config.save(update_fields=["academic_year", "active_marking_period", "updated_at"])
+        write_audit_event(
+            actor=actor,
+            role=_actor_role(memberships),
+            app_scope="demo",
+            module="settings",
+            entity_type="AcademicYear",
+            entity_id=year.pk,
+            action="academic_year_created",
+            after_json={"label": year.label, "is_current": year.is_current},
+            headline=f"Created academic year {year.label}",
+            request=request,
+        )
     return year
 
 
-def update_year(year, payload):
+def update_year(year, payload, *, actor=None, memberships=None, request=None):
+    before = {"label": year.label, "is_current": year.is_current}
     if "label" in payload:
         label = str(payload["label"]).strip()
         if not label:
@@ -477,10 +576,24 @@ def update_year(year, payload):
             if period.start_date and period.end_date and period.end_date < period.start_date:
                 _invalid("end_date", "The end date is before the start date.")
             period.save()
+    after = {"label": year.label, "is_current": year.is_current}
+    write_audit_event(
+        actor=actor,
+        role=_actor_role(memberships),
+        app_scope="demo",
+        module="settings",
+        entity_type="AcademicYear",
+        entity_id=year.pk,
+        action="academic_year_updated",
+        before_json=before,
+        after_json=after,
+        headline=f"Updated academic year {year.label}",
+        request=request,
+    )
     return year
 
 
-def delete_year(year):
+def delete_year(year, *, actor=None, memberships=None, request=None):
     if year.is_current:
         _invalid("academic_year", "The current academic year cannot be deleted.")
     config = SchoolConfig.objects.get(singleton=True)
@@ -488,7 +601,21 @@ def delete_year(year):
         config.active_marking_period_id and config.active_marking_period.academic_year_id == year.pk
     ):
         _invalid("academic_year", "The current academic year cannot be deleted.")
+    year_id = year.pk
+    label = year.label
     year.delete()
+    write_audit_event(
+        actor=actor,
+        role=_actor_role(memberships),
+        app_scope="demo",
+        module="settings",
+        entity_type="AcademicYear",
+        entity_id=year_id,
+        action="academic_year_deleted",
+        before_json={"label": label},
+        headline=f"Deleted academic year {label}",
+        request=request,
+    )
 
 
 def _is_principal(memberships):

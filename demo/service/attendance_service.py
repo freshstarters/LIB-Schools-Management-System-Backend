@@ -11,6 +11,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied, ValidationErro
 
 from core.helpers.errors import EnvelopeError
 from core.helpers.idempotency import enforce_unmatched_since
+from core.service.audit_service import write_audit_event
 from core.helpers.permissions import (
     PARENT,
     PRINCIPAL,
@@ -72,6 +73,14 @@ def attendance_classrooms_for_actor(memberships, *, campus_id=None):
 
 def _roles(memberships):
     return {row.role for row in memberships}
+
+
+def _actor_role(memberships):
+    roles = _roles(memberships)
+    for candidate in (PRINCIPAL, VP_STUDENT_AFFAIRS, TEACHER, REGISTRAR, VP_INSTRUCTION):
+        if candidate in roles:
+            return candidate
+    return next(iter(roles), "")
 
 
 def _assert_classroom_writer(classroom, memberships):
@@ -381,6 +390,9 @@ def bulk_upsert(payload, memberships, actor, *, request=None):
         row.student_id: row
         for row in AttendanceRecord.objects.select_for_update().filter(session=session)
     }
+    had_existing = bool(existing)
+    before_changes = {}
+    after_changes = {}
     pending_alert_ids = []
     touched = []
     for student in roster:
@@ -396,6 +408,9 @@ def bulk_upsert(payload, memberships, actor, *, request=None):
                 remark=data["remark"],
             )
         else:
+            if previous.status != data["status"]:
+                before_changes[student.student_code] = previous.status
+                after_changes[student.student_code] = data["status"]
             previous.status = data["status"]
             previous.arrival_time = data["arrival_time"]
             previous.remark = data["remark"]
@@ -410,6 +425,40 @@ def bulk_upsert(payload, memberships, actor, *, request=None):
     session.taken_by = actor
     session.locked_at = now
     session.save(update_fields=["taken_by", "locked_at", "updated_at"])
+
+    if had_existing:
+        write_audit_event(
+            actor=actor,
+            role=_actor_role(memberships),
+            campus_id=classroom.campus_id,
+            app_scope="demo",
+            module="attendance",
+            entity_type="AttendanceSession",
+            entity_id=session.pk,
+            action="attendance_edit_after_lock",
+            before_json=before_changes or {"status": "re-submitted"},
+            after_json=after_changes or {"locked_at": now.isoformat()},
+            headline=f"Edited unlocked attendance for {classroom.display_name} ({session_date.isoformat()})",
+            request=request,
+        )
+    else:
+        write_audit_event(
+            actor=actor,
+            role=_actor_role(memberships),
+            campus_id=classroom.campus_id,
+            app_scope="demo",
+            module="attendance",
+            entity_type="AttendanceSession",
+            entity_id=session.pk,
+            action="attendance_recorded",
+            after_json={
+                "classroom": classroom.display_name,
+                "date": session_date.isoformat(),
+                "count": len(touched),
+            },
+            headline=f"Recorded attendance for {classroom.display_name} ({session_date.isoformat()})",
+            request=request,
+        )
 
     config = _config()
     _recompute_student_caches(touched, config)
@@ -450,15 +499,30 @@ def finish_bulk_dispatch(body):
     return body
 
 
-def unlock_session(session_id, memberships):
+def unlock_session(session_id, memberships, *, actor=None, request=None):
     _assert_office(memberships)
-    session = AttendanceSession.objects.filter(pk=session_id).first()
+    session = AttendanceSession.objects.select_related("classroom").filter(pk=session_id).first()
     if session is None:
         raise NotFound()
     if session.locked_at is None:
         return session_payload(session, memberships=memberships)
+    prev_locked = session.locked_at.isoformat()
     session.locked_at = None
     session.save(update_fields=["locked_at", "updated_at"])
+    write_audit_event(
+        actor=actor,
+        role=_actor_role(memberships),
+        campus_id=session.classroom.campus_id,
+        app_scope="demo",
+        module="attendance",
+        entity_type="AttendanceSession",
+        entity_id=session.pk,
+        action="attendance_unlock",
+        before_json={"locked_at": prev_locked},
+        after_json={"locked_at": None},
+        headline=f"Unlocked attendance register for {session.classroom.display_name} ({session.date.isoformat()})",
+        request=request,
+    )
     return session_payload(session, memberships=memberships)
 
 

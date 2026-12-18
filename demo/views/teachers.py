@@ -61,7 +61,15 @@ class TeacherListView(_TeachersView):
 
     def post(self, request):
         def produce():
-            return Response(staff.create_staff(request.data), status=201)
+            return Response(
+                staff.create_staff(
+                    request.data,
+                    actor=request.school_user,
+                    memberships=request.memberships,
+                    request=request,
+                ),
+                status=201,
+            )
 
         return run_idempotent(self, request, produce)
 
@@ -78,7 +86,15 @@ class TeacherDetailView(_TeachersView):
             if VP_ADMINISTRATION in roles and PRINCIPAL not in roles and "role" in request.data:
                 raise PermissionDenied()
             enforce_unmatched_since(request, profile, staff.staff_payload(profile))
-            return Response(staff.update_staff(profile, request.data))
+            return Response(
+                staff.update_staff(
+                    profile,
+                    request.data,
+                    actor=request.school_user,
+                    memberships=request.memberships,
+                    request=request,
+                )
+            )
 
         return run_idempotent(self, request, produce)
 
@@ -139,7 +155,14 @@ class TeacherDeactivateView(_TeachersView):
     def post(self, request, staff_id):
         def produce():
             profile = _status_staff(request, staff_id)
-            return Response(staff.deactivate_staff(profile))
+            return Response(
+                staff.deactivate_staff(
+                    profile,
+                    actor=request.school_user,
+                    memberships=request.memberships,
+                    request=request,
+                )
+            )
 
         return run_idempotent(self, request, produce)
 
@@ -150,7 +173,14 @@ class TeacherReactivateView(_TeachersView):
     def post(self, request, staff_id):
         def produce():
             profile = _status_staff(request, staff_id)
-            return Response(staff.reactivate_staff(profile))
+            return Response(
+                staff.reactivate_staff(
+                    profile,
+                    actor=request.school_user,
+                    memberships=request.memberships,
+                    request=request,
+                )
+            )
 
         return run_idempotent(self, request, produce)
 

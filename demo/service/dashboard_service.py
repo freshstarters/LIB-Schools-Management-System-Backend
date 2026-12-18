@@ -464,7 +464,15 @@ def build_dashboard(memberships, actor=None):
         readiness_status=WaecCandidate.Readiness.READY,
     ).count()
     exclude_modules = None if finance else ("fees", "finance")
-    audit = latest_headline(app_scope="demo", exclude_modules=exclude_modules)
+    try:
+        from demo.service.audit_service import AUDIT_ROLES, scoped_audit_queryset
+
+        if _roles(memberships).intersection(AUDIT_ROLES):
+            audit = latest_headline(queryset=scoped_audit_queryset(memberships))
+        else:
+            audit = latest_headline(app_scope="demo", exclude_modules=exclude_modules)
+    except Exception:
+        audit = latest_headline(app_scope="demo", exclude_modules=exclude_modules)
     payload = {
         "meta": {
             "school_name": None if config is None else config.school_name,

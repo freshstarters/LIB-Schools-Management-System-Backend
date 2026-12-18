@@ -11,6 +11,7 @@ from core.helpers.errors import EnvelopeError
 from core.helpers.phone import InvalidLiberianPhone, normalize_liberian_phone
 from core.integrations.storage import photo_url
 from core.models import InviteToken, RoleMembership, User
+from core.service.audit_service import write_audit_event
 from core.service.auth import DOOR_DEMO
 from core.service.onboarding import issue_invite
 from demo.models import (
@@ -106,7 +107,15 @@ def get_staff(memberships, staff_id):
     return staff_for_actor(memberships).filter(pk=staff_id).first()
 
 
-def create_staff(payload):
+def _actor_role(memberships):
+    roles = {row.role for row in (memberships or [])}
+    for candidate in (RoleMembership.Role.PRINCIPAL, RoleMembership.Role.VICE_PRINCIPAL_ADMINISTRATION):
+        if candidate in roles:
+            return candidate
+    return next(iter(roles), "")
+
+
+def create_staff(payload, *, actor=None, memberships=None, request=None):
     profile = StaffProfile.objects.create(
         staff_code=allocate_staff_code(),
         full_name=_required_text(payload.get("full_name"), "full_name", max_length=160),
@@ -119,10 +128,36 @@ def create_staff(payload):
         email=_optional_email(payload.get("email"), "email"),
         employment_status=StaffProfile.EmploymentStatus.ACTIVE,
     )
+    write_audit_event(
+        actor=actor,
+        role=_actor_role(memberships),
+        campus_id=profile.campus_id,
+        app_scope="demo",
+        module="staff",
+        entity_type="StaffProfile",
+        entity_id=profile.pk,
+        action="staff_created",
+        after_json={
+            "staff_code": profile.staff_code,
+            "full_name": profile.full_name,
+            "role": profile.role,
+        },
+        headline=f"Added staff member {profile.full_name} ({profile.role})",
+        request=request,
+    )
     return staff_payload(profile)
 
 
-def update_staff(profile, payload):
+def update_staff(profile, payload, *, actor=None, memberships=None, request=None):
+    before = {
+        "full_name": profile.full_name,
+        "role": profile.role,
+        "job_title": profile.job_title,
+        "campus_id": str(profile.campus_id) if profile.campus_id else None,
+        "division_id": str(profile.division_id) if profile.division_id else None,
+        "phone": profile.phone,
+        "email": profile.email,
+    }
     if "full_name" in payload:
         profile.full_name = _required_text(payload.get("full_name"), "full_name", max_length=160)
     if "role" in payload:
@@ -153,10 +188,41 @@ def update_staff(profile, payload):
             phone=profile.phone or None,
             login_alias=profile.staff_code,
         )
+    after = {
+        "full_name": profile.full_name,
+        "role": profile.role,
+        "job_title": profile.job_title,
+        "campus_id": str(profile.campus_id) if profile.campus_id else None,
+        "division_id": str(profile.division_id) if profile.division_id else None,
+        "phone": profile.phone,
+        "email": profile.email,
+    }
+    changed = [k for k in after if before[k] != after[k]]
+    if changed:
+        role_changed = before["role"] != after["role"]
+        write_audit_event(
+            actor=actor,
+            role=_actor_role(memberships),
+            campus_id=profile.campus_id,
+            app_scope="demo",
+            module="staff",
+            entity_type="StaffProfile",
+            entity_id=profile.pk,
+            action="role_changed" if role_changed else "staff_updated",
+            before_json={k: before[k] for k in changed},
+            after_json={k: after[k] for k in changed},
+            headline=(
+                f"Changed role for {profile.full_name} ({before['role']} -> {after['role']})"
+                if role_changed
+                else f"Updated staff profile for {profile.full_name}"
+            ),
+            request=request,
+        )
     return staff_payload(profile)
 
 
-def deactivate_staff(profile):
+def deactivate_staff(profile, *, actor=None, memberships=None, request=None):
+    prev_status = profile.employment_status
     profile.employment_status = StaffProfile.EmploymentStatus.INACTIVE
     profile.save(update_fields=["employment_status", "updated_at"])
     if profile.user_id:
@@ -164,10 +230,25 @@ def deactivate_staff(profile):
         if user.is_active:
             user.is_active = False
             user.save(update_fields=["is_active"])
+    write_audit_event(
+        actor=actor,
+        role=_actor_role(memberships),
+        campus_id=profile.campus_id,
+        app_scope="demo",
+        module="staff",
+        entity_type="StaffProfile",
+        entity_id=profile.pk,
+        action="staff_deactivated",
+        before_json={"employment_status": prev_status},
+        after_json={"employment_status": profile.employment_status},
+        headline=f"Deactivated staff member {profile.full_name}",
+        request=request,
+    )
     return staff_payload(profile)
 
 
-def reactivate_staff(profile):
+def reactivate_staff(profile, *, actor=None, memberships=None, request=None):
+    prev_status = profile.employment_status
     profile.employment_status = StaffProfile.EmploymentStatus.ACTIVE
     profile.save(update_fields=["employment_status", "updated_at"])
     if profile.user_id:
@@ -175,6 +256,20 @@ def reactivate_staff(profile):
         if user.has_usable_password() and not user.is_active:
             user.is_active = True
             user.save(update_fields=["is_active"])
+    write_audit_event(
+        actor=actor,
+        role=_actor_role(memberships),
+        campus_id=profile.campus_id,
+        app_scope="demo",
+        module="staff",
+        entity_type="StaffProfile",
+        entity_id=profile.pk,
+        action="staff_reactivated",
+        before_json={"employment_status": prev_status},
+        after_json={"employment_status": profile.employment_status},
+        headline=f"Reactivated staff member {profile.full_name}",
+        request=request,
+    )
     return staff_payload(profile)
 
 

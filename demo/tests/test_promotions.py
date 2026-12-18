@@ -420,3 +420,29 @@ class PromotionWorkflowTests(TestCase):
         self.assertEqual(decided.json()["pagination"]["total"], 1)
         self.assertEqual(decided.json()["rows"][0]["student_id"], str(s_g12.pk))
         self.assertTrue(decided.json()["rows"][0]["already_decided"])
+
+        # History endpoint + CSV export
+        history = self.client.get(
+            "/api/demo/v1/promotions/decisions/",
+            **_auth(self.principal, RoleMembership.Role.PRINCIPAL),
+        )
+        self.assertEqual(history.status_code, 200)
+        self.assertEqual(history.json()["count"], 1)
+        self.assertEqual(history.json()["results"][0]["final_outcome"], "graduated")
+
+        csv_res = self.client.get(
+            "/api/demo/v1/promotions/decisions/export.csv",
+            **_auth(self.principal, RoleMembership.Role.PRINCIPAL),
+        )
+        self.assertEqual(csv_res.status_code, 200)
+        self.assertIn("text/csv", csv_res["Content-Type"])
+        self.assertIn(s_g12.student_code, csv_res.content.decode("utf-8"))
+
+        # Teacher is denied
+        self.assertEqual(
+            self.client.get(
+                "/api/demo/v1/promotions/decisions/",
+                **_auth(self.teacher, RoleMembership.Role.TEACHER),
+            ).status_code,
+            403,
+        )

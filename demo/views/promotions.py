@@ -1,9 +1,11 @@
-"""Year-end promotion preview, execution, and academic year structure cloning views."""
+"""Year-end promotion preview, execution, history, and academic year structure cloning views."""
 
+from django.http import HttpResponse
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from core.helpers.idempotency import run_idempotent
+from core.helpers.pagination import DefaultPagination
 from core.helpers.permissions import PRINCIPAL, REGISTRAR, VP_INSTRUCTION, HasSchoolRole
 from core.service.auth import user_from_bearer
 from demo.service import promotion_service as promotions
@@ -42,6 +44,27 @@ class PromotionExecuteView(_PromotionView):
         return run_idempotent(self, request, produce)
 
 
+class PromotionDecisionListView(_PromotionView):
+    write_roles = frozenset()
+
+    def get(self, request):
+        queryset = promotions.filtered_promotion_decisions(request.query_params, request.memberships)
+        paginator = DefaultPagination()
+        page = paginator.paginate_queryset(queryset, request, view=self)
+        rows = [promotions.promotion_decision_payload(row) for row in page]
+        return paginator.get_paginated_response(rows)
+
+
+class PromotionDecisionCsvView(_PromotionView):
+    write_roles = frozenset()
+
+    def get(self, request):
+        content = promotions.export_promotion_decisions_csv(request.query_params, request.memberships)
+        response = HttpResponse(content, content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = 'attachment; filename="promotion-decisions.csv"'
+        return response
+
+
 class AcademicYearCloneStructureView(_PromotionView):
     def post(self, request, year_id):
         def produce():
@@ -61,3 +84,24 @@ class AcademicYearCloneStructureView(_PromotionView):
             )
 
         return run_idempotent(self, request, produce)
+
+
+class PromotionDecisionListView(_PromotionView):
+    write_roles = frozenset()
+
+    def get(self, request):
+        queryset = promotions.filtered_promotion_decisions(request.query_params, request.memberships)
+        paginator = DefaultPagination()
+        page = paginator.paginate_queryset(queryset, request, view=self)
+        rows = [promotions.promotion_decision_payload(row) for row in page]
+        return paginator.get_paginated_response(rows)
+
+
+class PromotionDecisionCsvView(_PromotionView):
+    write_roles = frozenset()
+
+    def get(self, request):
+        content = promotions.export_promotion_decisions_csv(request.query_params, request.memberships)
+        response = HttpResponse(content, content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = 'attachment; filename="promotion-decisions.csv"'
+        return response

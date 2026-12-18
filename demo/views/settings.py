@@ -104,7 +104,13 @@ class SettingsView(_SchoolView):
         def produce():
             config = _config()
             enforce_unmatched_since(request, config, config_payload(config))
-            update_settings(request.memberships, request.data, config)
+            update_settings(
+                request.memberships,
+                request.data,
+                config,
+                actor=request.school_user,
+                request=request,
+            )
             config.refresh_from_db()
             return Response(config_payload(config))
 
@@ -120,7 +126,12 @@ class CampusListView(_SchoolView):
 
     def post(self, request):
         def produce():
-            campus = create_campus(request.data)
+            campus = create_campus(
+                request.data,
+                actor=request.school_user,
+                memberships=request.memberships,
+                request=request,
+            )
             return Response(_one_campus(campus), status=201)
 
         return run_idempotent(self, request, produce)
@@ -137,14 +148,25 @@ class CampusDetailView(_SchoolView):
         def produce():
             campus = _campus(campus_id)
             enforce_unmatched_since(request, campus, _one_campus(campus))
-            update_campus(campus, request.data)
+            update_campus(
+                campus,
+                request.data,
+                actor=request.school_user,
+                memberships=request.memberships,
+                request=request,
+            )
             return Response(_one_campus(campus))
 
         return run_idempotent(self, request, produce)
 
     def delete(self, request, campus_id):
         def produce():
-            delete_campus(_campus(campus_id))
+            delete_campus(
+                _campus(campus_id),
+                actor=request.school_user,
+                memberships=request.memberships,
+                request=request,
+            )
             return Response(status=204)
 
         return run_idempotent(self, request, produce)
@@ -159,7 +181,12 @@ class AcademicYearListView(_SchoolView):
 
     def post(self, request):
         def produce():
-            year = create_year(request.data)
+            year = create_year(
+                request.data,
+                actor=request.school_user,
+                memberships=request.memberships,
+                request=request,
+            )
             return Response(_one_year(year), status=201)
 
         return run_idempotent(self, request, produce)
@@ -176,14 +203,25 @@ class AcademicYearDetailView(_SchoolView):
         def produce():
             year = _year(year_id)
             enforce_unmatched_since(request, year, _one_year(year))
-            update_year(year, request.data)
+            update_year(
+                year,
+                request.data,
+                actor=request.school_user,
+                memberships=request.memberships,
+                request=request,
+            )
             return Response(_one_year(year))
 
         return run_idempotent(self, request, produce)
 
     def delete(self, request, year_id):
         def produce():
-            delete_year(_year(year_id))
+            delete_year(
+                _year(year_id),
+                actor=request.school_user,
+                memberships=request.memberships,
+                request=request,
+            )
             return Response(status=204)
 
         return run_idempotent(self, request, produce)
