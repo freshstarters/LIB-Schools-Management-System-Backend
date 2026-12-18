@@ -137,11 +137,17 @@ def revoke_browser_session(cookies, door, session_id):
 def revoke_presented(raw):
     """Revoke one browser session. Other devices and accounts stay signed in."""
     if not raw:
-        return
-    RefreshToken.objects.filter(
-        token_hash=_hash(raw),
-        revoked_at__isnull=True,
-    ).update(revoked_at=timezone.now())
+        return None
+    row = (
+        RefreshToken.objects.select_related("user")
+        .filter(token_hash=_hash(raw), revoked_at__isnull=True)
+        .first()
+    )
+    if row is None:
+        return None
+    row.revoked_at = timezone.now()
+    row.save(update_fields=["revoked_at"])
+    return row.user
 
 
 def sessions_from_cookies(cookies, door):

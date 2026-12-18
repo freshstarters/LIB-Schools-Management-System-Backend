@@ -187,6 +187,17 @@ class NotificationLog(models.Model):
         return f"{self.channel} {self.status}"
 
 
+class AuditEventQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        # Allow Django's on_delete=SET_NULL cascade when a User is deleted.
+        if set(kwargs.keys()) == {"actor"} and kwargs.get("actor") is None:
+            return super().update(**kwargs)
+        raise ValueError("AuditEvent records are immutable and cannot be updated.")
+
+    def delete(self):
+        raise ValueError("AuditEvent records are immutable and cannot be deleted.")
+
+
 class AuditEvent(models.Model):
     """Immutable record of one sensitive write. No update or delete API."""
 
@@ -212,8 +223,18 @@ class AuditEvent(models.Model):
     ip_address = models.GenericIPAddressField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
+    objects = AuditEventQuerySet.as_manager()
+
     class Meta:
         ordering = ["-created_at"]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValueError("AuditEvent records are immutable and cannot be updated.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValueError("AuditEvent records are immutable and cannot be deleted.")
 
     def __str__(self):
         return f"{self.action} {self.entity_type} {self.created_at}"

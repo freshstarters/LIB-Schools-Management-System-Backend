@@ -80,6 +80,7 @@ def provision_tenant_database(tenant_id):
     if settings.TENANCY_DB_MODE != "per_tenant":
         _seed(tenant)
         _store_schema_version(tenant, "default")
+        _audit_tenant_provisioned(tenant, mode="shared", alias="default")
         return
 
     if not settings.TENANCY_PG_ADMIN_URL:
@@ -91,6 +92,7 @@ def provision_tenant_database(tenant_id):
     call_command("migrate", database=alias, interactive=False, verbosity=0)
     _seed(tenant)
     _store_schema_version(tenant, alias)
+    _audit_tenant_provisioned(tenant, mode="per_tenant", alias=alias)
 
 
 def register_tenant_database(tenant):
@@ -295,3 +297,26 @@ def _store_schema_version(tenant, alias):
     tenant.schema_version = migration_fingerprint(alias)
     tenant.status = TenantSchool.Status.ACTIVE
     tenant.save(update_fields=["schema_version", "status"])
+
+
+def _audit_tenant_provisioned(tenant, *, mode, alias):
+    from core.service.audit_service import write_audit_event
+
+    write_audit_event(
+        actor=None,
+        actor_name="System Provisioner",
+        role="platform_super_admin",
+        app_scope="core",
+        module="platform",
+        entity_type="TenantSchool",
+        entity_id=tenant.pk,
+        action="tenant_provisioned",
+        after_json={
+            "slug": tenant.slug,
+            "name": tenant.name,
+            "db_mode": mode,
+            "db_alias": alias,
+            "status": tenant.status,
+        },
+        headline=f"Provisioned tenant {tenant.slug} ({mode})",
+    )

@@ -6,8 +6,9 @@ from rest_framework.throttling import ScopedRateThrottle
 
 from core.helpers.errors import EnvelopeError
 from core.helpers.idempotency import run_idempotent
-from core.helpers.permissions import PLATFORM, ROLE_ORDER
+from core.helpers.permissions import PLATFORM, ROLE_ORDER, highest_role
 from core.models import TenantSchool
+from core.service.audit_service import write_audit_event
 from core.service.auth import DOOR_DEMO, DOOR_PLATFORM, user_from_bearer
 from core.service.onboarding import (
     accept_invite,
@@ -50,6 +51,20 @@ class InviteCreateView(_DoorView):
             phone=request.data.get("phone"),
         )
         status = 201 if result["invite_id"] else 200
+        scope = "demo" if self.door == DOOR_DEMO else "core"
+        if status == 201:
+            write_audit_event(
+                actor=actor,
+                role=highest_role(actor),
+                app_scope=scope,
+                module="auth",
+                entity_type="InviteToken",
+                entity_id=result["invite_id"],
+                action="invite_created",
+                after_json={"role": role},
+                headline=f"{actor.display_name or actor.email} invited a {role} account",
+                request=request,
+            )
         return Response(result, status=status)
 
 
@@ -66,11 +81,24 @@ class InviteRevokeView(_DoorView):
         school = self._school(request)
         if self.door == DOOR_PLATFORM:
             school = None
+        actor = _actor(self, request)
         revoke_invite(
-            actor=_actor(self, request),
+            actor=actor,
             door=self.door,
             school=school,
             invite_id=self._invite_id,
+        )
+        scope = "demo" if self.door == DOOR_DEMO else "core"
+        write_audit_event(
+            actor=actor,
+            role=highest_role(actor),
+            app_scope=scope,
+            module="auth",
+            entity_type="InviteToken",
+            entity_id=self._invite_id,
+            action="invite_revoked",
+            headline=f"{actor.display_name or actor.email} revoked an invite",
+            request=request,
         )
         return Response(status=204)
 
@@ -102,6 +130,18 @@ class InviteAcceptView(_RecoveryView):
             password=request.data.get("password"),
             id_token=request.data.get("id_token"),
             username=request.data.get("username"),
+        )
+        scope = user.app_scope or ("demo" if self.door == DOOR_DEMO else "core")
+        write_audit_event(
+            actor=user,
+            role=highest_role(user),
+            app_scope=scope,
+            module="auth",
+            entity_type="User",
+            entity_id=user.pk,
+            action="invite_accepted",
+            headline=f"{user.display_name or user.email} activated their account",
+            request=request,
         )
         return _session_response(user, access, raw)
 

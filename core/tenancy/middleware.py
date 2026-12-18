@@ -71,6 +71,22 @@ class TenantResolutionMiddleware:
             return claims
         if claims.app_scope != "core" or claims.tenant_slug:
             code = "app_scope_rejected" if claims.app_scope != "core" else "tenant_mismatch"
+            if code == "tenant_mismatch":
+                write_audit_event(
+                    actor=None,
+                    role="",
+                    app_scope="core",
+                    module="security",
+                    entity_type="Platform",
+                    entity_id="",
+                    action="tenant_mismatch",
+                    after_json={
+                        "path": request.path,
+                        "token_slug": claims.tenant_slug,
+                    },
+                    headline="Rejected platform request with tenant token",
+                    request=request,
+                )
             return _error(403, code, "This token cannot be used on this application.")
         activate_platform()
         return None
@@ -114,6 +130,7 @@ class TenantResolutionMiddleware:
                     "token_slug": claims.tenant_slug,
                 },
                 headline=f"Rejected tenant mismatch for {school.slug}",
+                request=request,
             )
             return _error(403, "tenant_mismatch", "Token tenant does not match the request.")
         activate_tenant(school)
