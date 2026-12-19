@@ -6,13 +6,17 @@ Gojo Institute provides dedicated consumer-facing portal views for parents and s
 
 ### Guardian portal
 
-Authenticated parents and guardians access a streamlined interface scoped to their linked children.
+Authenticated parents and guardians access a dedicated standalone portal shell (`/portal/parent`) scoped strictly to their linked children:
 
-- **Child switcher**: Guardians with multiple enrolled children can switch between active profiles (for example, switching between Ezekiel Kollie in Grade 6A and Blessing Kollie in Grade 3B) with immediate updates across attendance metrics, fee balances, and grade summaries.
-- **Attendance and timetable**: Displays daily roll-call records (Present, Absent, Tardy, Excused), homeroom contact information, and daily transportation stops.
-- **Academic evaluations**: Displays 6-period evaluation scores, semester examination averages, and class rank, alongside an official printable report card preview.
-- **Tuition ledger and payments**: Itemizes billed tuition against verified payments received, displaying the outstanding balance in Liberian Dollars (LRD) with optional United States Dollar (USD) reference, and offers direct checkout via mobile money.
-- **Notices and inquiries**: Shows campus announcements and allows guardians to submit direct inquiry notes to teachers, the business manager, or administrators.
+- **Child switcher**: Guardians with multiple enrolled children can switch between active profiles with immediate updates across all portal tabs.
+- **Overview**: Summarizes attendance rate, latest academic standing and class rank, outstanding LRD/USD tuition balance, exam clearance status, WAEC readiness (for Grade 9 / Grade 12 candidates), bus route assignment, active library loans, and recent conduct notes.
+- **Attendance**: Displays daily roll-call records (`Present`, `Late`, `Absent`, `Excused`) with status filtering and summary counts.
+- **Academic evaluations & Report Card PDF**: Displays 6-period evaluation scores, semester examination averages, class rank, WAEC readiness details, and a downloadable PDF Report Card with scope selection (`Annual`, `Semester 1`, `Semester 2`, `Marking Period`). When the school setting `hold_blocks_portal_report_card` is enabled and a child's exam clearance is `Hold`, on-screen grades remain visible while PDF report card downloads are withheld with a Business Manager clearance hold notice (`403 clearance_hold`).
+- **Tuition ledger & receipts**: Itemizes billed tuition against verified payments received in LRD (with optional USD equivalent toggle), displays exam clearance status, and provides downloadable PDF payment receipts (`/api/demo/v1/fees/receipts/<id>.pdf`).
+- **Timetable, Bus Route & Library**: Shows the child's weekly 6-period classroom schedule, assigned school bus route and ordered stop times, checked-out library book loans, and grade/department-matched PDF study materials.
+- **Notices & SMS/Email consent**: Shows published school announcements and lets guardians toggle SMS/WhatsApp and Email consent preferences (`PATCH /api/demo/v1/portal/parent/preferences/`).
+- **Parent inquiries & staff triage**: Guardians can submit and track inquiries (`Academic`, `Fees & Clearance`, `Welfare`, `Transport`, `General`) linked to a specific child or general family matters. Incoming inquiries surface in the staff `Parent Inquiries` triage subtab under Announcements (with live unread count synced to the sidebar Announcements badge) where Principal, Registrar, Vice Principals, Business Manager, and assigned teachers can update status (`Open`, `In Review`, `Resolved`) and post replies.
+- **Strict isolation**: All `/api/demo/v1/portal/parent/*`, report card, receipt, and inquiry endpoints enforce guardian-child ownership server-side, returning `403 Forbidden` and recording a `portal_access_denied` audit event on cross-family access attempts.
 
 ### Student portal
 
