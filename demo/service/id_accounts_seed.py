@@ -18,6 +18,9 @@ from demo.service.classroom_seed import evening_science_classroom
 SATTA_NAME = "Satta Kamara"
 KORTO_NAME = "Korto Flomo"
 KORTO_ALIAS = "korto.flomo"
+MOSES_EMAIL = "moses.kollie@gojo.test"
+MOSES_NAME = "Moses Kollie"
+MOSES_ALIAS = "moses.kollie"
 
 
 def satta_student_code(*, year=None):
@@ -26,7 +29,7 @@ def satta_student_code(*, year=None):
 
 
 def seed_id_accounts(password):
-    """Create Satta and Korto if missing, then pin Satta to the evening class."""
+    """Create Satta, Korto (2 children), and Moses Kollie if missing."""
     year = timezone.localdate().year
     code = satta_student_code(year=year)
     alias = code.lower()
@@ -41,6 +44,9 @@ def seed_id_accounts(password):
         korto_user, korto_profile, korto_created = _ensure_korto(password)
         _ensure_guardian_link(satta_student, korto_profile)
         pinned = _pin_satta(satta_student, paynesville)
+        sibling = _ensure_korto_waec_sibling(korto_profile, satta_student)
+        moses_user, moses_profile, moses_created = _ensure_moses(password)
+        moses_child = _ensure_moses_child(moses_profile, korto_profile, satta_student)
 
     return {
         "satta": {
@@ -53,6 +59,14 @@ def seed_id_accounts(password):
             "created": korto_created,
             "login_alias": korto_user.login_alias,
             "portal_username": korto_profile.portal_username,
+            "children_count": StudentGuardianLink.objects.filter(guardian=korto_profile).count(),
+            "waec_sibling_code": sibling.student_code if sibling else None,
+        },
+        "moses": {
+            "created": moses_created,
+            "email": moses_user.email,
+            "login_alias": moses_user.login_alias,
+            "child_code": moses_child.student_code if moses_child else None,
         },
     }
 
@@ -232,3 +246,118 @@ def _pin_satta(student, campus):
     student.current_classroom = classroom
     student.save(update_fields=["current_classroom", "updated_at"])
     return True
+
+
+def _ensure_korto_waec_sibling(korto_profile, satta_student):
+    existing = (
+        StudentGuardianLink.objects.filter(guardian=korto_profile)
+        .exclude(student=satta_student)
+        .select_related("student")
+        .first()
+    )
+    if existing is not None:
+        return existing.student
+    candidate = (
+        Student.objects.filter(is_waec_candidate=True)
+        .exclude(pk=satta_student.pk)
+        .order_by("student_code")
+        .first()
+    )
+    if candidate is None:
+        candidate = (
+            Student.objects.exclude(pk=satta_student.pk)
+            .order_by("student_code")
+            .first()
+        )
+    if candidate is None:
+        return None
+    StudentGuardianLink.objects.get_or_create(
+        student=candidate,
+        guardian=korto_profile,
+        defaults={
+            "relationship": StudentGuardianLink.Relationship.MOTHER,
+            "is_primary": False,
+            "is_financial_responsible": True,
+        },
+    )
+    return candidate
+
+
+def _ensure_moses(password):
+    user = User.objects.filter(
+        app_scope=User.AppScope.DEMO,
+        email=MOSES_EMAIL,
+    ).first()
+    if user is None:
+        user = User.objects.filter(
+            app_scope=User.AppScope.DEMO,
+            login_alias=MOSES_ALIAS,
+        ).first()
+    created = False
+    if user is None:
+        user = User.objects.create_user(
+            MOSES_EMAIL,
+            password,
+            app_scope=User.AppScope.DEMO,
+            display_name=MOSES_NAME,
+            login_alias=MOSES_ALIAS,
+        )
+        created = True
+    RoleMembership.objects.get_or_create(
+        user=user,
+        role=RoleMembership.Role.PARENT,
+    )
+    profile = GuardianProfile.objects.filter(user=user).first()
+    if profile is None:
+        profile = GuardianProfile.objects.filter(portal_username=MOSES_ALIAS).first()
+    if profile is None:
+        profile = GuardianProfile.objects.create(
+            user=user,
+            full_name=MOSES_NAME,
+            phone="+231775990001",
+            whatsapp_phone="+231775990001",
+            email=MOSES_EMAIL,
+            portal_username=MOSES_ALIAS,
+            residential_zone="Sinkor & Central",
+            occupation="Accountant",
+            sms_consent=True,
+            email_consent=True,
+            status=GuardianProfile.Status.ACTIVE,
+        )
+        created = True
+    elif profile.user_id != user.pk:
+        profile.user = user
+        profile.save(update_fields=["user", "updated_at"])
+    return user, profile, created
+
+
+def _ensure_moses_child(moses_profile, korto_profile, satta_student):
+    existing = (
+        StudentGuardianLink.objects.filter(guardian=moses_profile)
+        .select_related("student")
+        .first()
+    )
+    if existing is not None:
+        return existing.student
+    korto_ids = list(
+        StudentGuardianLink.objects.filter(guardian=korto_profile).values_list(
+            "student_id", flat=True
+        )
+    )
+    child = (
+        Student.objects.exclude(pk__in=[*korto_ids, satta_student.pk])
+        .order_by("student_code")
+        .first()
+    )
+    if child is None:
+        return None
+    StudentGuardianLink.objects.get_or_create(
+        student=child,
+        guardian=moses_profile,
+        defaults={
+            "relationship": StudentGuardianLink.Relationship.FATHER,
+            "is_primary": True,
+            "is_financial_responsible": True,
+        },
+    )
+    return child

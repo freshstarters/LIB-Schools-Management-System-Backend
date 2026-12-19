@@ -19,6 +19,7 @@ from core.helpers.permissions import (
     PARENT,
     PRINCIPAL,
     REGISTRAR,
+    STUDENT,
 )
 from core.service.audit_service import write_audit_event
 from demo.models import (
@@ -178,6 +179,8 @@ def _visible_students(memberships, actor):
             "student_id", flat=True
         )
         return Student.objects.filter(pk__in=linked)
+    if STUDENT in roles:
+        return Student.objects.filter(user=actor)
     return Student.objects.none()
 
 
@@ -1602,10 +1605,13 @@ def override_exam_clearance(payload, memberships, actor):
 
 
 def build_receipt_pdf(receipt_id, memberships, actor):
-    _assert_read(memberships)
+    roles = _roles(memberships)
+    if not (roles & (FINANCE_READ_ROLES | frozenset({STUDENT}))):
+        raise PermissionDenied("Receipt PDFs are restricted to Finance staff, guardians, and students.")
     if _is_registrar_only(memberships):
-        raise PermissionDenied("Receipt PDFs are restricted to Finance staff and guardians.")
+        raise PermissionDenied("Receipt PDFs are restricted to Finance staff, guardians, and students.")
     config = _config()
+    receipt_uid = _parse_uuid(receipt_id, "receipt_id")
     receipt = (
         PaymentReceipt.objects.select_related(
             "invoice",
@@ -1617,12 +1623,32 @@ def build_receipt_pdf(receipt_id, memberships, actor):
             "voided_by",
         )
         .filter(
-            pk=_parse_uuid(receipt_id, "receipt_id"),
+            pk=receipt_uid,
             invoice__student__in=_visible_students(memberships, actor),
         )
         .first()
     )
     if receipt is None:
+        existing = PaymentReceipt.objects.select_related("invoice__student").filter(pk=receipt_uid).first()
+        if existing is not None and (PARENT in roles or STUDENT in roles):
+            denied_role = PARENT if PARENT in roles else STUDENT
+            headline = (
+                f"Denied cross-parent access to receipt {existing.receipt_number}"
+                if denied_role == PARENT
+                else f"Denied cross-student access to receipt {existing.receipt_number}"
+            )
+            write_audit_event(
+                actor=actor,
+                role=denied_role,
+                campus_id=existing.invoice.student.campus_id,
+                app_scope="demo",
+                module="portal",
+                entity_type="payment_receipt",
+                entity_id=str(existing.pk),
+                action="portal_access_denied",
+                headline=headline,
+            )
+            raise PermissionDenied("You do not have access to this payment receipt.")
         raise NotFound("Receipt not found.")
 
     invoice = receipt.invoice

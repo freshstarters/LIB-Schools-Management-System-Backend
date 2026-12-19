@@ -163,7 +163,7 @@ def _audit_report(*, actor, memberships, action, entity_type, entity_id, headlin
     )
 
 
-def _assert_student_access(student, memberships):
+def _assert_student_access(student, memberships, actor=None):
     roles = _roles(memberships)
     if not roles.intersection(ALL_REPORT_ROLES):
         raise PermissionDenied()
@@ -185,11 +185,74 @@ def _assert_student_access(student, memberships):
             student=student, guardian__user_id__in=user_ids
         ).exists():
             return
+        if actor is not None:
+            write_audit_event(
+                actor=actor,
+                role=PARENT,
+                campus_id=student.campus_id,
+                app_scope="demo",
+                module="portal",
+                entity_type="student",
+                entity_id=str(student.pk),
+                action="portal_access_denied",
+                headline=f"Denied cross-parent access to report card for {student.student_code}",
+            )
+        raise PermissionDenied("You do not have access to this student's report card.")
     if STUDENT in roles:
         user_ids = {row.user_id for row in memberships if row.role == STUDENT}
         if student.user_id in user_ids:
             return
+        if actor is not None:
+            write_audit_event(
+                actor=actor,
+                role=STUDENT,
+                campus_id=student.campus_id,
+                app_scope="demo",
+                module="portal",
+                entity_type="student",
+                entity_id=str(student.pk),
+                action="portal_access_denied",
+                headline=f"Denied cross-student access to report card for {student.student_code}",
+            )
+        raise PermissionDenied("You can only access your own report card.")
     raise PermissionDenied()
+
+
+def _assert_published_scope(academic_year_id, scope, marking_period):
+    if scope == ReportExportJob.Scope.PERIOD:
+        if marking_period is None or not marking_period.is_locked:
+            raise EnvelopeError(
+                403,
+                "period_unpublished",
+                "This marking period has not been published yet.",
+            )
+        return
+    locked_qs = MarkingPeriod.objects.filter(
+        academic_year_id=academic_year_id,
+        is_locked=True,
+    )
+    if scope == ReportExportJob.Scope.SEMESTER_1:
+        if not locked_qs.filter(semester=1).exists():
+            raise EnvelopeError(
+                403,
+                "period_unpublished",
+                "No Semester 1 marking periods have been published yet.",
+            )
+        return
+    if scope == ReportExportJob.Scope.SEMESTER_2:
+        if not locked_qs.filter(semester=2).exists():
+            raise EnvelopeError(
+                403,
+                "period_unpublished",
+                "No Semester 2 marking periods have been published yet.",
+            )
+        return
+    if not locked_qs.exists():
+        raise EnvelopeError(
+            403,
+            "period_unpublished",
+            "No marking periods have been published for this academic year yet.",
+        )
 
 
 def _assert_clearance_for_portal(student, config, memberships, marking_period=None):
@@ -541,7 +604,7 @@ def build_student_report_card_pdf(student_id, query_params, memberships, actor):
     if student is None:
         raise NotFound()
 
-    _assert_student_access(student, memberships)
+    _assert_student_access(student, memberships, actor=actor)
     config = _config()
 
     classroom = _resolve_classroom_for_student(student)
@@ -553,6 +616,9 @@ def build_student_report_card_pdf(student_id, query_params, memberships, actor):
 
     roles = _roles(memberships)
     locked_only = not _is_internal_staff(roles)
+
+    if locked_only:
+        _assert_published_scope(classroom.academic_year_id, scope, marking_period)
 
     pdf_bytes = render_student_report_card_pdf_bytes(
         student,
@@ -589,7 +655,7 @@ def build_student_transcript_pdf(student_id, memberships, actor):
     if student is None:
         raise NotFound()
 
-    _assert_student_access(student, memberships)
+    _assert_student_access(student, memberships, actor=actor)
     config = _config()
 
     classroom_ids = set(

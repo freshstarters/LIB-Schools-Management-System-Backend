@@ -541,7 +541,7 @@ def seed_communications():
                 ParentInquiry.objects.create(
                     guardian=guardian,
                     student=student,
-                    category=ParentInquiry.Category.BILLING,
+                    category=ParentInquiry.Category.FEES_CLEARANCE,
                     subject="Period 2 Tuition Receipt Confirmation",
                     body=(
                         "Good morning, I paid via Lonestar MTN MoMo yesterday and want "
@@ -561,23 +561,26 @@ def seed_communications():
                     is_unread_by_staff=True,
                 )
             else:
+                reply_body = (
+                    "Yes, PDF past-paper packs are already posted in Library & Books "
+                    "and printed copies will be issued Monday."
+                )
                 inq = ParentInquiry.objects.create(
                     guardian=guardian,
                     student=student,
-                    category=ParentInquiry.Category.ACADEMICS,
+                    category=ParentInquiry.Category.ACADEMIC,
                     subject="WAEC Mock Exam Study Guide",
                     body="Will Grade 12 candidates receive printed past-paper booklets before mock week?",
-                    status=ParentInquiry.Status.IN_PROGRESS,
+                    status=ParentInquiry.Status.IN_REVIEW,
+                    staff_reply=reply_body,
+                    replied_by=principal,
                     is_unread_by_staff=False,
                 )
                 ParentInquiryReply.objects.create(
                     inquiry=inq,
                     author=principal,
                     author_role="principal",
-                    body=(
-                        "Yes, PDF past-paper packs are already posted in Library & Books "
-                        "and printed copies will be issued Monday."
-                    ),
+                    body=reply_body,
                 )
             inquiries_created += 1
 
