@@ -106,6 +106,21 @@ from demo.views.parents import (
     ParentReactivateView,
     ParentResetPasswordView,
 )
+from demo.views.parent_portal import (
+    ParentPortalChildAttendanceView,
+    ParentPortalChildFeesView,
+    ParentPortalChildGradesView,
+    ParentPortalChildLibraryView,
+    ParentPortalChildOverviewView,
+    ParentPortalChildrenView,
+    ParentPortalChildTimetableView,
+    ParentPortalChildTransportView,
+    ParentPortalInquiryDetailView,
+    ParentPortalInquiryListView,
+    ParentPortalInquiryReplyView,
+    ParentPortalPreferencesView,
+)
+from demo.views.student_portal import StudentPortalMeView
 from demo.views.students import (
     StudentAccountView,
     StudentConductView,
@@ -509,6 +524,71 @@ urlpatterns = [
         "inquiries/<uuid:inquiry_id>/replies/",
         ParentInquiryReplyView.as_view(),
         name="demo-inquiry-replies",
+    ),
+    path(
+        "portal/parent/children/",
+        ParentPortalChildrenView.as_view(),
+        name="demo-portal-parent-children",
+    ),
+    path(
+        "portal/parent/children/<uuid:student_id>/overview/",
+        ParentPortalChildOverviewView.as_view(),
+        name="demo-portal-parent-child-overview",
+    ),
+    path(
+        "portal/parent/children/<uuid:student_id>/attendance/",
+        ParentPortalChildAttendanceView.as_view(),
+        name="demo-portal-parent-child-attendance",
+    ),
+    path(
+        "portal/parent/children/<uuid:student_id>/grades/",
+        ParentPortalChildGradesView.as_view(),
+        name="demo-portal-parent-child-grades",
+    ),
+    path(
+        "portal/parent/children/<uuid:student_id>/fees/",
+        ParentPortalChildFeesView.as_view(),
+        name="demo-portal-parent-child-fees",
+    ),
+    path(
+        "portal/parent/children/<uuid:student_id>/timetable/",
+        ParentPortalChildTimetableView.as_view(),
+        name="demo-portal-parent-child-timetable",
+    ),
+    path(
+        "portal/parent/children/<uuid:student_id>/transport/",
+        ParentPortalChildTransportView.as_view(),
+        name="demo-portal-parent-child-transport",
+    ),
+    path(
+        "portal/parent/children/<uuid:student_id>/library/",
+        ParentPortalChildLibraryView.as_view(),
+        name="demo-portal-parent-child-library",
+    ),
+    path(
+        "portal/parent/preferences/",
+        ParentPortalPreferencesView.as_view(),
+        name="demo-portal-parent-preferences",
+    ),
+    path(
+        "portal/parent/inquiries/",
+        ParentPortalInquiryListView.as_view(),
+        name="demo-portal-parent-inquiries",
+    ),
+    path(
+        "portal/parent/inquiries/<uuid:inquiry_id>/",
+        ParentPortalInquiryDetailView.as_view(),
+        name="demo-portal-parent-inquiry-detail",
+    ),
+    path(
+        "portal/parent/inquiries/<uuid:inquiry_id>/replies/",
+        ParentPortalInquiryReplyView.as_view(),
+        name="demo-portal-parent-inquiry-replies",
+    ),
+    path(
+        "portal/student/me/",
+        StudentPortalMeView.as_view(),
+        name="demo-portal-student-me",
     ),
     path("auth/config/", DemoConfigView.as_view(), name="demo-auth-config"),
     path("auth/sessions/", SessionsView.as_view(door=DOOR_DEMO), name="demo-auth-sessions"),

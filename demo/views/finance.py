@@ -10,12 +10,14 @@ from core.helpers.permissions import (
     PARENT,
     PRINCIPAL,
     REGISTRAR,
+    STUDENT,
     HasSchoolRole,
 )
 from core.service.auth import user_from_bearer
 from demo.service import finance_service as finance
 
 READ_ROLES = frozenset({PRINCIPAL, BUSINESS_MANAGER, REGISTRAR, PARENT})
+RECEIPT_PDF_READ_ROLES = READ_ROLES | frozenset({STUDENT})
 WRITE_ROLES = frozenset({PRINCIPAL, BUSINESS_MANAGER})
 
 
@@ -167,6 +169,8 @@ class PaymentVoidView(_FinanceView):
 
 
 class ReceiptPdfView(_FinanceView):
+    read_roles = RECEIPT_PDF_READ_ROLES
+
     def get(self, request, receipt_id):
         pdf_bytes, filename = finance.build_receipt_pdf(
             receipt_id,
