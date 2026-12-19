@@ -183,18 +183,16 @@ class SmsWalletTransaction(models.Model):
 
 class ParentInquiry(models.Model):
     class Category(models.TextChoices):
-        BILLING = "billing", "Billing"
-        ACADEMICS = "academics", "Academics"
+        ACADEMIC = "academic", "Academic"
+        FEES_CLEARANCE = "fees_clearance", "Fees & Clearance"
         WELFARE = "welfare", "Welfare"
-        ATTENDANCE = "attendance", "Attendance"
         TRANSPORT = "transport", "Transport"
         GENERAL = "general", "General"
 
     class Status(models.TextChoices):
-        OPEN = "OPEN", "Open"
-        IN_PROGRESS = "IN_PROGRESS", "In Progress"
-        RESOLVED = "RESOLVED", "Resolved"
-        CLOSED = "CLOSED", "Closed"
+        OPEN = "open", "Open"
+        IN_REVIEW = "in_review", "In Review"
+        RESOLVED = "resolved", "Resolved"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     guardian = models.ForeignKey(
@@ -220,6 +218,14 @@ class ParentInquiry(models.Model):
         max_length=16,
         choices=Status.choices,
         default=Status.OPEN,
+    )
+    staff_reply = models.TextField(blank=True, default="")
+    replied_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="replied_parent_inquiries",
     )
     is_unread_by_staff = models.BooleanField(default=True)
     assigned_to = models.ForeignKey(

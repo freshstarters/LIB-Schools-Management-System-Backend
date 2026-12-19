@@ -480,6 +480,53 @@ def announcement_payload(announcement, *, wallet=None, include_estimate=False):
     return payload
 
 
+def student_announcements_queryset(student):
+    """Return published announcements strictly matching a single student's profile."""
+    classroom = student.current_classroom
+    division_id = (
+        classroom.grade_level.division_id
+        if classroom and classroom.grade_level_id
+        else None
+    )
+    grade_id = classroom.grade_level_id if classroom and classroom.grade_level_id else None
+
+    audience_q = Q(
+        audience_type__in={
+            Announcement.AudienceType.ALL_CAMPUS,
+            Announcement.AudienceType.STUDENTS_ONLY,
+        }
+    )
+    if student.campus_id:
+        audience_q |= Q(
+            audience_type=Announcement.AudienceType.CAMPUS,
+            target_campus_id=student.campus_id,
+        )
+    if division_id:
+        audience_q |= Q(
+            audience_type=Announcement.AudienceType.DIVISION,
+            target_division_id=division_id,
+        )
+    if grade_id:
+        audience_q |= Q(
+            audience_type=Announcement.AudienceType.GRADE,
+            target_grade_id=grade_id,
+        )
+    if student.is_waec_candidate:
+        audience_q |= Q(audience_type=Announcement.AudienceType.WAEC_CANDIDATES)
+
+    return (
+        Announcement.objects.select_related(
+            "target_campus",
+            "target_division",
+            "target_grade",
+            "created_by",
+            "published_by",
+        )
+        .filter(status=Announcement.Status.PUBLISHED)
+        .filter(audience_q)
+    )
+
+
 def _visible_announcements_queryset(memberships, actor):
     roles = _roles(memberships)
     qs = Announcement.objects.select_related(
@@ -513,16 +560,17 @@ def _visible_announcements_queryset(memberships, actor):
             }
         )
     if STUDENT in roles:
-        return qs.filter(
-            audience_type__in={
-                Announcement.AudienceType.ALL_CAMPUS,
-                Announcement.AudienceType.STUDENTS_ONLY,
-                Announcement.AudienceType.CAMPUS,
-                Announcement.AudienceType.DIVISION,
-                Announcement.AudienceType.GRADE,
-                Announcement.AudienceType.WAEC_CANDIDATES,
-            }
+        student = (
+            Student.objects.select_related(
+                "current_classroom",
+                "current_classroom__grade_level",
+            )
+            .filter(user=actor)
+            .first()
         )
+        if student is None:
+            return qs.filter(audience_type=Announcement.AudienceType.ALL_CAMPUS)
+        return student_announcements_queryset(student)
     return qs.filter(audience_type=Announcement.AudienceType.ALL_CAMPUS)
 
 
@@ -973,11 +1021,14 @@ def _inquiries_queryset(memberships, actor):
         "guardian",
         "student",
         "assigned_to",
+        "replied_by",
     ).prefetch_related("replies__author")
     if roles.intersection(INQUIRY_ALL_STAFF_ROLES):
         return qs
     if BUSINESS_MANAGER in roles:
-        return qs.filter(Q(category=ParentInquiry.Category.BILLING) | Q(assigned_to=actor))
+        return qs.filter(
+            Q(category=ParentInquiry.Category.FEES_CLEARANCE) | Q(assigned_to=actor)
+        )
     if TEACHER in roles:
         return qs.filter(
             Q(assigned_to=actor) | Q(student__current_classroom__homeroom_teacher=actor)
@@ -985,6 +1036,63 @@ def _inquiries_queryset(memberships, actor):
     if PARENT in roles:
         return qs.filter(guardian__user=actor)
     raise PermissionDenied()
+
+
+def _normalize_inquiry_category(raw):
+    text = str(raw or "").strip().lower()
+    if not text:
+        return ""
+    aliases = {
+        "academic": ParentInquiry.Category.ACADEMIC,
+        "academics": ParentInquiry.Category.ACADEMIC,
+        "fees & clearance": ParentInquiry.Category.FEES_CLEARANCE,
+        "fees_clearance": ParentInquiry.Category.FEES_CLEARANCE,
+        "fees": ParentInquiry.Category.FEES_CLEARANCE,
+        "billing": ParentInquiry.Category.FEES_CLEARANCE,
+        "welfare": ParentInquiry.Category.WELFARE,
+        "transport": ParentInquiry.Category.TRANSPORT,
+        "general": ParentInquiry.Category.GENERAL,
+    }
+    return aliases.get(text, text)
+
+
+def _normalize_inquiry_status(raw):
+    text = str(raw or "").strip().lower()
+    if not text:
+        return ""
+    aliases = {
+        "open": ParentInquiry.Status.OPEN,
+        "in review": ParentInquiry.Status.IN_REVIEW,
+        "in_review": ParentInquiry.Status.IN_REVIEW,
+        "in progress": ParentInquiry.Status.IN_REVIEW,
+        "in_progress": ParentInquiry.Status.IN_REVIEW,
+        "resolved": ParentInquiry.Status.RESOLVED,
+        "closed": ParentInquiry.Status.RESOLVED,
+    }
+    return aliases.get(text, text)
+
+
+def _resolve_inquiry_for_actor(inquiry_id, memberships, actor):
+    uid = _parse_uuid(inquiry_id, "inquiry_id")
+    inquiry = _inquiries_queryset(memberships, actor).filter(pk=uid).first()
+    if inquiry is not None:
+        return inquiry
+    existing = ParentInquiry.objects.filter(pk=uid).first()
+    if existing is not None:
+        if PARENT in _roles(memberships):
+            write_audit_event(
+                actor=actor,
+                role=_primary_role(memberships),
+                app_scope="demo",
+                module="portal",
+                entity_type="parent_inquiry",
+                entity_id=str(existing.pk),
+                action="portal_access_denied",
+                headline="Denied cross-parent access to parent inquiry",
+            )
+            raise PermissionDenied("You do not have access to this inquiry.")
+        raise PermissionDenied("You do not have access to this inquiry.")
+    raise NotFound()
 
 
 def inquiry_reply_payload(reply):
@@ -1007,9 +1115,14 @@ def inquiry_payload(inquiry, *, include_replies=False):
         "student_id": str(inquiry.student_id) if inquiry.student_id else None,
         "student_name": inquiry.student.full_name if inquiry.student else None,
         "category": inquiry.category,
+        "category_label": inquiry.get_category_display(),
         "subject": inquiry.subject,
         "body": inquiry.body,
         "status": inquiry.status,
+        "status_label": inquiry.get_status_display(),
+        "staff_reply": inquiry.staff_reply,
+        "replied_by_id": str(inquiry.replied_by_id) if inquiry.replied_by_id else None,
+        "replied_by_name": inquiry.replied_by.display_name if inquiry.replied_by else None,
         "is_unread_by_staff": bool(inquiry.is_unread_by_staff),
         "assigned_to_id": str(inquiry.assigned_to_id) if inquiry.assigned_to_id else None,
         "assigned_to_name": inquiry.assigned_to.display_name if inquiry.assigned_to else None,
@@ -1024,10 +1137,10 @@ def inquiry_payload(inquiry, *, include_replies=False):
 
 def list_inquiries(params, memberships, actor):
     qs = _inquiries_queryset(memberships, actor)
-    status = str(params.get("status") or "").strip().upper()
+    status = _normalize_inquiry_status(params.get("status"))
     if status:
         qs = qs.filter(status=status)
-    category = str(params.get("category") or "").strip().lower()
+    category = _normalize_inquiry_category(params.get("category"))
     if category:
         qs = qs.filter(category=category)
     search = str(params.get("search") or "").strip()
@@ -1042,10 +1155,7 @@ def list_inquiries(params, memberships, actor):
 
 
 def get_inquiry_detail(inquiry_id, memberships, actor):
-    uid = _parse_uuid(inquiry_id, "inquiry_id")
-    inquiry = _inquiries_queryset(memberships, actor).filter(pk=uid).first()
-    if inquiry is None:
-        raise NotFound()
+    inquiry = _resolve_inquiry_for_actor(inquiry_id, memberships, actor)
     if _roles(memberships).intersection(INQUIRY_STAFF_ROLES) and inquiry.is_unread_by_staff:
         inquiry.is_unread_by_staff = False
         inquiry.save(update_fields=["is_unread_by_staff", "updated_at"])
@@ -1063,10 +1173,10 @@ def create_inquiry(data, memberships, actor):
     subject = str(data.get("subject") or "").strip()
     if not subject:
         raise ValidationError({"subject": ["Enter an inquiry subject."]})
-    body = str(data.get("body") or "").strip()
+    body = str(data.get("body") or data.get("message") or "").strip()
     if not body:
         raise ValidationError({"body": ["Enter your inquiry message."]})
-    category = str(data.get("category") or ParentInquiry.Category.GENERAL).strip().lower()
+    category = _normalize_inquiry_category(data.get("category") or ParentInquiry.Category.GENERAL)
     if category not in VALID_INQUIRY_CATEGORIES:
         raise ValidationError({"category": ["Choose a valid inquiry category."]})
     student = None
@@ -1092,17 +1202,33 @@ def create_inquiry(data, memberships, actor):
     return inquiry_payload(inquiry, include_replies=True)
 
 
+def _send_inquiry_reply_email(inquiry, body):
+    if inquiry.guardian.email and inquiry.guardian.email_consent and email_configured():
+        from core.integrations.email_adapter import send_email
+
+        send_email(
+            recipient=inquiry.guardian.email,
+            subject=f"Re: {inquiry.subject}",
+            body=(
+                f"Dear {inquiry.guardian.full_name},\n\n"
+                f"Gojo Institute staff replied to your inquiry:\n\n"
+                f"{body}\n"
+            ),
+            user=inquiry.guardian.user,
+            app_scope="demo",
+            reference_type="inquiry",
+            reference_id=str(inquiry.pk),
+        )
+
+
 def update_inquiry(inquiry_id, data, memberships, actor):
     _assert_roles(memberships, INQUIRY_STAFF_ROLES)
-    uid = _parse_uuid(inquiry_id, "inquiry_id")
-    inquiry = _inquiries_queryset(memberships, actor).filter(pk=uid).first()
-    if inquiry is None:
-        raise NotFound()
+    inquiry = _resolve_inquiry_for_actor(inquiry_id, memberships, actor)
     if not isinstance(data, dict):
         raise ValidationError({"non_field_errors": ["Invalid payload."]})
     updated = []
     if "status" in data:
-        status = str(data.get("status") or "").strip().upper()
+        status = _normalize_inquiry_status(data.get("status"))
         if status not in VALID_INQUIRY_STATUSES:
             raise ValidationError({"status": ["Choose a valid inquiry status."]})
         inquiry.status = status
@@ -1110,16 +1236,37 @@ def update_inquiry(inquiry_id, data, memberships, actor):
     if "is_unread_by_staff" in data:
         inquiry.is_unread_by_staff = bool(data.get("is_unread_by_staff"))
         updated.append("is_unread_by_staff")
+    raw_staff_reply = data.get("staff_reply")
+    if raw_staff_reply is not None:
+        reply_text = str(raw_staff_reply).strip()
+        if reply_text:
+            ParentInquiryReply.objects.create(
+                inquiry=inquiry,
+                author=actor,
+                author_role=_primary_role(memberships),
+                body=reply_text,
+            )
+            inquiry.staff_reply = reply_text
+            inquiry.replied_by = actor
+            inquiry.is_unread_by_staff = False
+            if "staff_reply" not in updated:
+                updated.append("staff_reply")
+            if "replied_by" not in updated:
+                updated.append("replied_by")
+            if "is_unread_by_staff" not in updated:
+                updated.append("is_unread_by_staff")
+            if "status" not in data and inquiry.status == ParentInquiry.Status.OPEN:
+                inquiry.status = ParentInquiry.Status.IN_REVIEW
+                updated.append("status")
+            _send_inquiry_reply_email(inquiry, reply_text)
     if updated:
         inquiry.save(update_fields=[*updated, "updated_at"])
+    inquiry.refresh_from_db()
     return inquiry_payload(inquiry, include_replies=True)
 
 
 def add_inquiry_reply(inquiry_id, data, memberships, actor):
-    uid = _parse_uuid(inquiry_id, "inquiry_id")
-    inquiry = _inquiries_queryset(memberships, actor).filter(pk=uid).first()
-    if inquiry is None:
-        raise NotFound()
+    inquiry = _resolve_inquiry_for_actor(inquiry_id, memberships, actor)
     if not isinstance(data, dict):
         raise ValidationError({"non_field_errors": ["Invalid payload."]})
     body = str(data.get("body") or "").strip()
@@ -1128,7 +1275,7 @@ def add_inquiry_reply(inquiry_id, data, memberships, actor):
 
     role = _primary_role(memberships)
     is_staff = bool(_roles(memberships).intersection(INQUIRY_STAFF_ROLES))
-    reply = ParentInquiryReply.objects.create(
+    ParentInquiryReply.objects.create(
         inquiry=inquiry,
         author=actor,
         author_role=role,
@@ -1136,25 +1283,20 @@ def add_inquiry_reply(inquiry_id, data, memberships, actor):
     )
     if is_staff:
         inquiry.is_unread_by_staff = False
+        inquiry.staff_reply = body
+        inquiry.replied_by = actor
         if inquiry.status == ParentInquiry.Status.OPEN:
-            inquiry.status = ParentInquiry.Status.IN_PROGRESS
-        inquiry.save(update_fields=["is_unread_by_staff", "status", "updated_at"])
-        if inquiry.guardian.email and inquiry.guardian.email_consent and email_configured():
-            from core.integrations.email_adapter import send_email
-
-            send_email(
-                recipient=inquiry.guardian.email,
-                subject=f"Re: {inquiry.subject}",
-                body=(
-                    f"Dear {inquiry.guardian.full_name},\n\n"
-                    f"Gojo Institute staff replied to your inquiry:\n\n"
-                    f"{body}\n"
-                ),
-                user=inquiry.guardian.user,
-                app_scope="demo",
-                reference_type="inquiry",
-                reference_id=str(inquiry.pk),
-            )
+            inquiry.status = ParentInquiry.Status.IN_REVIEW
+        inquiry.save(
+            update_fields=[
+                "is_unread_by_staff",
+                "staff_reply",
+                "replied_by",
+                "status",
+                "updated_at",
+            ]
+        )
+        _send_inquiry_reply_email(inquiry, body)
     else:
         inquiry.is_unread_by_staff = True
         if inquiry.status == ParentInquiry.Status.RESOLVED:

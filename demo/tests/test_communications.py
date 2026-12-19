@@ -287,7 +287,7 @@ class CommunicationsTests(TestCase):
         created = self.client.post(
             "/api/demo/v1/inquiries/",
             {
-                "category": "billing",
+                "category": "fees_clearance",
                 "subject": "Tuition Balance Question",
                 "body": "Please confirm my MoMo receipt.",
                 "student_id": str(self.student.pk),
@@ -323,4 +323,6 @@ class CommunicationsTests(TestCase):
         self.assertEqual(reply.status_code, 201, reply.content)
         inq = ParentInquiry.objects.get(pk=inq_id)
         self.assertFalse(inq.is_unread_by_staff)
-        self.assertEqual(inq.status, ParentInquiry.Status.IN_PROGRESS)
+        self.assertEqual(inq.status, ParentInquiry.Status.IN_REVIEW)
+        self.assertEqual(inq.staff_reply, "Confirmed, your receipt has been posted.")
+        self.assertEqual(inq.replied_by_id, self.bursar.pk)
