@@ -596,3 +596,11 @@ class AuthTests(TestCase):
         make_user("ada@gojo.test", app_scope=User.AppScope.DEMO)
         post_json(self.client, DEMO_LOGIN, {"login": "ada@gojo.test", "password": PASSWORD})
         self.assertFalse(self.client.cookies["refresh_demo"]["secure"])
+
+    @override_settings(DEBUG=False, COOKIE_SAMESITE="None")
+    def test_refresh_cookie_uses_configured_samesite(self):
+        make_user("ada@gojo.test", app_scope=User.AppScope.DEMO)
+        post_json(self.client, DEMO_LOGIN, {"login": "ada@gojo.test", "password": PASSWORD})
+        cookie = self.client.cookies["refresh_demo"]
+        self.assertEqual(cookie["samesite"], "None")
+        self.assertTrue(cookie["secure"])

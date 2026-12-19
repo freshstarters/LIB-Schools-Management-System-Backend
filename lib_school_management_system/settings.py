@@ -3,6 +3,8 @@
 import os
 from pathlib import Path
 
+from corsheaders.defaults import default_headers
+
 from core.helpers.environment import env, postgres_database
 from core.tenancy.config import load_tenancy
 
@@ -141,9 +143,23 @@ else:
 CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=[])
 CORS_ALLOW_ALL_ORIGINS = False
 CORS_ALLOW_CREDENTIALS = True
+CORS_ALLOW_HEADERS = (
+    *default_headers,
+    "idempotency-key",
+    "if-unmatched-since",
+    "x-tenant-slug",
+)
 CSRF_TRUSTED_ORIGINS = list(CORS_ALLOWED_ORIGINS)
 CSRF_FAILURE_VIEW = "core.helpers.errors.csrf_failure"
+_raw_samesite = os.environ.get("COOKIE_SAMESITE", "Lax").strip().lower()
+if _raw_samesite not in {"lax", "strict", "none"}:
+    raise ValueError("COOKIE_SAMESITE must be Lax, Strict, or None.")
+COOKIE_SAMESITE = _raw_samesite.capitalize()
 CSRF_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SAMESITE = COOKIE_SAMESITE
+SESSION_COOKIE_SECURE = not DEBUG
+SESSION_COOKIE_SAMESITE = COOKIE_SAMESITE
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 HOSTING_REGION = os.environ.get("HOSTING_REGION", "").strip()
 DATA_CONTROLLER_NAME = os.environ.get("DATA_CONTROLLER_NAME", "").strip()

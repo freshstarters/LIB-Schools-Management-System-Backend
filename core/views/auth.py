@@ -400,9 +400,9 @@ def _set_refresh_cookie(response, name, value, path):
         path=path,
         secure=not settings.DEBUG,
         httponly=True,
-        samesite="Lax",
+        samesite=settings.COOKIE_SAMESITE,
     )
 
 
 def _clear_refresh_cookie(response, name, path):
-    response.delete_cookie(name, path=path, samesite="Lax")
+    response.delete_cookie(name, path=path, samesite=settings.COOKIE_SAMESITE)
